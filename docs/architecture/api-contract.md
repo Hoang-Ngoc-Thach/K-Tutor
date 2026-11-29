@@ -122,6 +122,23 @@ A word is "learned" when the learner presses "Đã nhớ" on a flashcard ("Cần
 | GET    | `/study/daily-review`          | Needs at least `minWords` (4) learned words, else `400 NOT_ENOUGH_LEARNED_WORDS`                                                                          | `{ date, stages: [{ game, words: [{ id, korean, meaning, pronunciation, topicId }] }], pool: [word] }`                   |
 | POST   | `/study/daily-review/complete` | Body `{ results: [{ vocabularyId, correct }] }` (1-200). Updates per-word counters and today's study day. Words not learned -> `400 INVALID_REVIEW_WORDS` | `{ ...streak, streakIncreased, session: { total, correct } }` (`streakIncreased` is false for a second session that day) |
 
+### 4.2 Personal flashcards
+
+All personal flashcard endpoints require an authenticated user and only return or mutate that user's own decks and cards. A deck title must be unique per user. Deleting a deck cascades to its cards.
+
+| Method | Path | Body | Success `data` | Errors |
+| ------ | ---- | ---- | -------------- | ------ |
+| GET | `/personal-flashcards/decks` | — | `[{ id, title, description, cardCount, createdAt, updatedAt }]` ordered by `updatedAt` descending | 401 |
+| POST | `/personal-flashcards/decks` | `{ title, description? }` | `PersonalDeck` | 400 validation, 401, 409 `DECK_TITLE_EXISTS` |
+| GET | `/personal-flashcards/decks/:id` | — | `PersonalDeck` with `cards` ordered by `createdAt` descending | 401, 404 `DECK_NOT_FOUND` |
+| PATCH | `/personal-flashcards/decks/:id` | Partial `{ title, description? }` | `PersonalDeck` | 400 validation, 401, 404 `DECK_NOT_FOUND`, 409 `DECK_TITLE_EXISTS` |
+| DELETE | `/personal-flashcards/decks/:id` | — | `{ id }` | 401, 404 `DECK_NOT_FOUND` |
+| POST | `/personal-flashcards/decks/:id/cards` | `{ word, meaning, example?, note? }` | `PersonalCard` | 400 validation, 401, 404 `DECK_NOT_FOUND` |
+| PATCH | `/personal-flashcards/cards/:cardId` | Partial `{ word, meaning, example?, note? }` | `PersonalCard` | 400 validation, 401, 404 `CARD_NOT_FOUND` |
+| DELETE | `/personal-flashcards/cards/:cardId` | — | `{ id }` | 401, 404 `CARD_NOT_FOUND` |
+
+`PersonalDeck` has `title` (100 characters) and nullable `description` (300 characters). `PersonalCard` has `word` (120), `meaning` (255), nullable `example` (1000) and nullable `note` (300). A deck or card not owned by the current user is returned as not found.
+
 ## 5. Scan to speech
 
 | Method | Path        | Body                                                            | Success `data`              | Errors                                                                             |

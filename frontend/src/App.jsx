@@ -10,6 +10,8 @@ import VocabReviewPage from "./pages/user/VocabReviewPage";
 import StreakReviewPage from "./pages/user/StreakReviewPage";
 import TopikListPage from "./pages/user/TopikListPage";
 import TopikExamPage from "./pages/user/TopikExamPage";
+import PersonalFlashcardsPage from "./pages/user/PersonalFlashcardsPage";
+import PersonalDeckPage from "./pages/user/PersonalDeckPage";
 import AuthProvider from "./context/AuthProvider";
 import UserLayout from "./layout/user/UserLayout";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -90,6 +92,22 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <TopikExamPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/my-flashcards"
+              element={
+                <ProtectedRoute>
+                  <PersonalFlashcardsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/my-flashcards/:deckId"
+              element={
+                <ProtectedRoute>
+                  <PersonalDeckPage />
                 </ProtectedRoute>
               }
             />
