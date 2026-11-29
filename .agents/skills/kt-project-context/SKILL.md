@@ -51,7 +51,7 @@ Later. Not designed yet.
 4. Practice modes. **`/review` has four client-side vocabulary games using real API data. Next: add typing the Vietnamese meaning and sentence-ordering practice from examples.**
 5. Pronunciation hook. **Browser Web Speech API pronunciation is implemented.**
 6. Dictionary lookup. **Not implemented; next: evaluate a Vietnamese-capable dictionary source and backend caching.**
-7. TOPIK. **Learner exam listing, attempts, timed multiple-choice practice (with dual listening audio modes: per-question practice and single-play exam mode, plus question images and categories), scoring and admin exam management are done and tested. Next: Study4-style result screen, writing questions (53/54), and PDF/OCR entry.**
+7. TOPIK. **Learner exam listing, attempts, timed multiple-choice practice (with dual listening audio modes: per-question practice and single-play exam mode, plus question images and categories), Study4-style result & analytics screen, and admin exam management are done and tested. Next: writing questions (53/54) and PDF/OCR entry.**
 8. AI. **Not implemented; OCR, AI text-to-speech and AI sentence feedback remain planned.**
 
 ## Keeping the roadmap current
