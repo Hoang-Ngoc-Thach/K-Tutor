@@ -113,6 +113,15 @@ test.describe("TOPIK Learner Audio Modes E2E", () => {
       page.getByRole("heading", { name: "Xem lại bài làm" }),
     ).toBeVisible();
 
+    // Verify Study4-style result analytics & review controls
+    await expect(page.getByText("Theo phần thi")).toBeVisible();
+    await expect(page.getByText("Theo dạng câu hỏi")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Bỏ qua \(1\)/i })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Nghe lại đoạn này \(0\.2s – 1\.5s\)/i }),
+    ).toBeVisible();
+    await expect(page.locator('img[alt="Hình minh họa câu 1"]')).toBeVisible();
+
     // 3. Retry in Exam mode ("Thi thử (nghe 1 lần)")
     await page.goto("/topik");
     await examCard.locator('a[href^="/topik/"]').click();
@@ -140,6 +149,15 @@ test.describe("TOPIK Learner Audio Modes E2E", () => {
     await expect(
       page.getByRole("heading", { name: "Xem lại bài làm" }),
     ).toBeVisible();
+
+    // Verify Study4-style result analytics & review controls
+    await expect(page.getByText("Theo phần thi")).toBeVisible();
+    await expect(page.getByText("Theo dạng câu hỏi")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Bỏ qua \(1\)/i })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Nghe lại đoạn này \(0\.2s – 1\.5s\)/i }),
+    ).toBeVisible();
+    await expect(page.locator('img[alt="Hình minh họa câu 1"]')).toBeVisible();
 
     await logoutThroughUi(page);
 
