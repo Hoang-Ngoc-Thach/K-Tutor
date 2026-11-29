@@ -21,11 +21,14 @@ const statusLabels = { correct: "Đúng", wrong: "Sai", unanswered: "Bỏ qua" }
 export default function TopikResult({ exam, answers, result, elapsedSec, onRetry }) {
   const { speak } = useSpeak();
   const audioRef = useRef(null);
+  const playRequestIdRef = useRef(0);
   const playingQuestionRef = useRef(null);
   const audioEndRef = useRef(null);
+  const questionCardRefs = useRef(new Map());
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState(null);
   const [playingQuestionId, setPlayingQuestionId] = useState(null);
+  const [pendingScrollId, setPendingScrollId] = useState(null);
   const questions = Array.isArray(exam.questions) ? exam.questions : EMPTY_QUESTIONS;
 
   const counts = useMemo(() => {
@@ -70,6 +73,7 @@ export default function TopikResult({ exam, answers, result, elapsedSec, onRetry
   [answers, categoryFilter, questions, statusFilter]);
 
   const stopAudio = () => {
+    playRequestIdRef.current += 1;
     if (audioRef.current) audioRef.current.pause();
     playingQuestionRef.current = null;
     audioEndRef.current = null;
@@ -92,6 +96,14 @@ export default function TopikResult({ exam, answers, result, elapsedSec, onRetry
     };
   }, []);
 
+  useEffect(() => {
+    if (pendingScrollId === null) return;
+    const card = questionCardRefs.current.get(pendingScrollId);
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+    setPendingScrollId(null);
+  }, [pendingScrollId, filteredRows]);
+
   const playRange = async (question) => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -99,6 +111,7 @@ export default function TopikResult({ exam, answers, result, elapsedSec, onRetry
       stopAudio();
       return;
     }
+    const requestId = ++playRequestIdRef.current;
     audio.pause();
     audio.currentTime = Number(question.audioStartSec);
     playingQuestionRef.current = question.id;
@@ -107,9 +120,11 @@ export default function TopikResult({ exam, answers, result, elapsedSec, onRetry
     try {
       await audio.play();
     } catch {
-      playingQuestionRef.current = null;
-      audioEndRef.current = null;
-      setPlayingQuestionId(null);
+      if (playRequestIdRef.current === requestId) {
+        playingQuestionRef.current = null;
+        audioEndRef.current = null;
+        setPlayingQuestionId(null);
+      }
     }
   };
 
@@ -119,7 +134,7 @@ export default function TopikResult({ exam, answers, result, elapsedSec, onRetry
       setStatusFilter("all");
       setCategoryFilter(null);
     }
-    window.setTimeout(() => document.getElementById(`review-q-${question.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), visible ? 0 : 50);
+    setPendingScrollId(question.id);
   };
 
   const statCards = [
@@ -182,7 +197,7 @@ export default function TopikResult({ exam, answers, result, elapsedSec, onRetry
 
       {filteredRows.length === 0 ? <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-600">Không có câu hỏi phù hợp với bộ lọc.</p> : <ol className="space-y-4">{filteredRows.map(({ question, index, status }) => {
         const picked = answers[question.id];
-        return <li id={`review-q-${question.id}`} key={question.id} className="scroll-mt-5 rounded-2xl border border-gray-200 bg-white p-5">
+        return <li id={`review-q-${question.id}`} key={question.id} ref={(el) => { if (el) questionCardRefs.current.set(question.id, el); else questionCardRefs.current.delete(question.id); }} className="scroll-mt-5 rounded-2xl border border-gray-200 bg-white p-5">
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold"><span className="text-gray-900">Câu {index + 1}</span><span className="rounded-md bg-gray-100 px-2 py-0.5 text-gray-600">{sectionLabel(question.section)}</span>{question.category && <span className="rounded-md bg-violet-50 px-2 py-0.5 text-violet-700">{question.category}</span>}<span className={`rounded-md border px-2 py-0.5 ${statusStyles[status]}`}>{statusLabels[status]}</span></div>
           {question.passage && <p className="mt-3 whitespace-pre-line rounded-xl bg-gray-50 p-3 text-sm leading-loose text-gray-800">{question.passage}</p>}
           {question.imageUrl && <img src={question.imageUrl} alt={`Hình minh họa câu ${index + 1}`} className="mt-3 max-h-72 rounded-xl border border-gray-200 object-contain" />}
