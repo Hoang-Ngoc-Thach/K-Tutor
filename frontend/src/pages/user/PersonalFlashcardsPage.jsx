@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Layers, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import {
@@ -21,26 +21,44 @@ export default function PersonalFlashcardsPage() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [deletingDeck, setDeletingDeck] = useState(null);
+  const requestIdRef = useRef(0);
 
-  async function loadDecks() {
-    setLoading(true);
+  const loadDecks = useCallback(async ({ showLoading = true } = {}) => {
+    const requestId = ++requestIdRef.current;
+    if (showLoading) setLoading(true);
     try {
-      setDecks(await getPersonalDecksRequest());
-      setError("");
+      const items = await getPersonalDecksRequest();
+      if (requestId === requestIdRef.current) {
+        setDecks(items);
+        setError("");
+      }
     } catch (err) {
-      setError(getPersonalFlashcardErrorMessage(err));
+      if (requestId === requestIdRef.current) {
+        setError(getPersonalFlashcardErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    let active = true;
+    const requestId = ++requestIdRef.current;
     getPersonalDecksRequest()
-      .then((items) => { if (active) setDecks(items); })
-      .catch((err) => { if (active) setError(getPersonalFlashcardErrorMessage(err)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then((items) => {
+        if (requestId === requestIdRef.current) {
+          setDecks(items);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (requestId === requestIdRef.current) {
+          setError(getPersonalFlashcardErrorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (requestId === requestIdRef.current) setLoading(false);
+      });
+    return () => { requestIdRef.current += 1; };
   }, []);
 
   const visibleDecks = useMemo(() => {

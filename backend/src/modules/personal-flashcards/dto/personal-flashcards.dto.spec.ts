@@ -2,6 +2,8 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreatePersonalCardDto } from './create-personal-card.dto';
 import { CreatePersonalDeckDto } from './create-personal-deck.dto';
+import { UpdatePersonalCardDto } from './update-personal-card.dto';
+import { UpdatePersonalDeckDto } from './update-personal-deck.dto';
 
 describe('Personal flashcard DTOs', () => {
   it('rejects empty and too-long deck titles', async () => {
@@ -45,5 +47,17 @@ describe('Personal flashcard DTOs', () => {
     expect(card.meaning).toBe('Xin chào');
     expect(await validate(deck)).toHaveLength(0);
     expect(await validate(card)).toHaveLength(0);
+  });
+
+  it('rejects null for required fields in partial updates', async () => {
+    const deck = plainToInstance(UpdatePersonalDeckDto, { title: null });
+    const nullWord = plainToInstance(UpdatePersonalCardDto, { word: null });
+    const nullMeaning = plainToInstance(UpdatePersonalCardDto, {
+      meaning: null,
+    });
+
+    expect(await validate(deck)).not.toHaveLength(0);
+    expect(await validate(nullWord)).not.toHaveLength(0);
+    expect(await validate(nullMeaning)).not.toHaveLength(0);
   });
 });
