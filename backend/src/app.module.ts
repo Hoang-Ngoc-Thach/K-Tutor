@@ -10,6 +10,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { StudyModule } from './modules/study/study.module';
 import { TopikModule } from './modules/topik/topik.module';
 import { StorageModule } from './modules/storage/storage.module';
+import { PersonalFlashcardsModule } from './modules/personal-flashcards/personal-flashcards.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { StorageModule } from './modules/storage/storage.module';
     TopikModule,
     StorageModule,
     StudyModule,
+    PersonalFlashcardsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
