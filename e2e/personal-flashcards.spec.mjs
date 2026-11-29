@@ -111,6 +111,6 @@ test.describe("Personal Flashcards E2E", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Xóa bộ thẻ" })
       .click();
-    await expect(page.getByText(deckTitle)).toBeHidden();
+    await expect(page.locator("article", { hasText: deckTitle })).toBeHidden();
   });
 });

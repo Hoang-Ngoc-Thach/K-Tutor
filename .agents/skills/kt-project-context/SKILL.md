@@ -47,7 +47,7 @@ Later. Not designed yet.
 
 1. Backend + admin CRUD for Level / Topic / Vocabulary / Grammar. **Level, Topic, Vocabulary and Grammar CRUD are implemented; grammar examples are supported. Next: vocabulary example sentences.**
 2. Admin pages for levels, topics, content, users, statistics and TOPIK call the real API.
-3. Learner UI for level/topic browsing, flashcards and grammar reading uses real API data.
+3. Learner UI for level/topic browsing, flashcards and grammar reading uses real API data. **Personal flashcards (decks and cards CRUD, search, flip/shuffle study mode, pronunciation) are done and tested. Next: highlight text to translate and save to personal flashcard.**
 4. Practice modes. **`/review` has four client-side vocabulary games using real API data. Next: add typing the Vietnamese meaning and sentence-ordering practice from examples.**
 5. Pronunciation hook. **Browser Web Speech API pronunciation is implemented.**
 6. Dictionary lookup. **Not implemented; next: evaluate a Vietnamese-capable dictionary source and backend caching.**
