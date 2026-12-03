@@ -32,6 +32,7 @@ export default function HighlightTranslatePopover() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [backgroundSaveError, setBackgroundSaveError] = useState("");
 
   const close = useCallback(() => {
     requestCounter.current += 1;
@@ -146,7 +147,7 @@ export default function HighlightTranslatePopover() {
         }
       }
       const example = result.exampleKo
-        ? `${result.exampleKo}\n${result.exampleVi ?? ""}`.trim()
+        ? `${result.exampleKo}\n${result.exampleVi ?? ""}`.trim().slice(0, 1000)
         : null;
       await createPersonalCardRequest(targetDeckId, {
         word: result.text,
@@ -157,19 +158,22 @@ export default function HighlightTranslatePopover() {
         setSaveMessage("Đã lưu vào bộ thẻ!");
       }
     } catch (saveRequestError) {
+      const message = getPersonalFlashcardErrorMessage(saveRequestError);
       if (activeRequest === requestCounter.current) {
-        setSaveError(getPersonalFlashcardErrorMessage(saveRequestError));
+        setSaveError(message);
+      } else {
+        setBackgroundSaveError(message);
       }
     } finally {
       if (activeRequest === requestCounter.current) setSaving(false);
     }
   };
 
-  if (!user || !selection) return null;
+  if (!user) return null;
 
   return (
     <div ref={rootRef}>
-      {!selection.open ? (
+      {selection && (!selection.open ? (
         <button type="button" onClick={loadTranslation} style={{ left: selection.left, top: selection.top }} className="fixed z-[100] rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-emerald-700">
           Dịch &amp; Lưu
         </button>
@@ -209,7 +213,13 @@ export default function HighlightTranslatePopover() {
             </>
           ) : null}
         </section>
-      )}
+      ))}
+      {backgroundSaveError ? (
+        <div role="alert" className="fixed bottom-4 right-4 z-[100] flex max-w-sm items-start gap-3 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700 shadow-xl">
+          <p className="flex-1">{backgroundSaveError}</p>
+          <button type="button" onClick={() => setBackgroundSaveError("")} aria-label="Đóng thông báo" className="rounded px-1 font-semibold text-red-700 hover:bg-red-50">×</button>
+        </div>
+      ) : null}
     </div>
   );
 }
