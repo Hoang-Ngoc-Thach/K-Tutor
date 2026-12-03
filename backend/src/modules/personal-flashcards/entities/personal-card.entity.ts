@@ -24,10 +24,10 @@ export class PersonalCard {
   @Column({ type: 'varchar', length: 36 })
   userId: string;
 
-  @Column({ type: 'varchar', length: 120 })
+  @Column({ type: 'varchar', length: 200 })
   word: string;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Column({ type: 'varchar', length: 500 })
   meaning: string;
 
   @Column({ type: 'text', nullable: true })

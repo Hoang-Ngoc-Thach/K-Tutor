@@ -100,41 +100,44 @@ export default function HighlightTranslatePopover() {
     setDeckId("");
     setSaveMessage("");
     setSaveError("");
-    try {
-      const [translation, loadedDecks] = await Promise.all([
+    const [translationOutcome, decksOutcome] = await Promise.allSettled([
         translateTextRequest(selection.text),
         getPersonalDecksRequest(),
-      ]);
-      if (currentRequest !== requestCounter.current) return;
-      setResult(translation);
-      setDecks(loadedDecks);
-      setDeckId(loadedDecks[0]?.id ?? "");
-    } catch (requestError) {
-      if (currentRequest === requestCounter.current) {
-        setError(requestError?.message?.includes("DECK")
-          ? getPersonalFlashcardErrorMessage(requestError)
-          : getAiErrorMessage(requestError));
-      }
-    } finally {
-      if (currentRequest === requestCounter.current) {
-        setLoading(false);
-        setDeckLoading(false);
+    ]);
+    if (currentRequest !== requestCounter.current) return;
+
+    if (translationOutcome.status === "rejected") {
+      setError(getAiErrorMessage(translationOutcome.reason));
+    } else {
+      setResult(translationOutcome.value);
+      if (decksOutcome.status === "fulfilled") {
+        setDecks(decksOutcome.value);
+        setDeckId(decksOutcome.value[0]?.id ?? "");
+      } else {
+        setSaveError(getPersonalFlashcardErrorMessage(decksOutcome.reason));
       }
     }
+    setLoading(false);
+    setDeckLoading(false);
   };
 
   const saveCard = async () => {
     if (!result || !selection) return;
-    setSaving(true);
-    setSaveError("");
-    setSaveMessage("");
+    const activeRequest = requestCounter.current;
+    if (activeRequest === requestCounter.current) {
+      setSaving(true);
+      setSaveError("");
+      setSaveMessage("");
+    }
     try {
       let targetDeckId = deckId;
       if (!targetDeckId) {
         const deck = await createPersonalDeckRequest({ title: newDeckTitle.trim() || "Từ đã lưu" });
         targetDeckId = deck.id;
-        setDecks((current) => [...current, deck]);
-        setDeckId(deck.id);
+        if (activeRequest === requestCounter.current) {
+          setDecks((current) => [...current, deck]);
+          setDeckId(deck.id);
+        }
       }
       const example = result.exampleKo
         ? `${result.exampleKo}\n${result.exampleVi ?? ""}`.trim()
@@ -144,11 +147,15 @@ export default function HighlightTranslatePopover() {
         meaning: result.meaningVi,
         example,
       });
-      setSaveMessage("Đã lưu vào bộ thẻ!");
+      if (activeRequest === requestCounter.current) {
+        setSaveMessage("Đã lưu vào bộ thẻ!");
+      }
     } catch (saveRequestError) {
-      setSaveError(getPersonalFlashcardErrorMessage(saveRequestError));
+      if (activeRequest === requestCounter.current) {
+        setSaveError(getPersonalFlashcardErrorMessage(saveRequestError));
+      }
     } finally {
-      setSaving(false);
+      if (activeRequest === requestCounter.current) setSaving(false);
     }
   };
 

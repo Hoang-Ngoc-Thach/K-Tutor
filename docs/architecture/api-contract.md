@@ -137,7 +137,7 @@ All personal flashcard endpoints require an authenticated user and only return o
 | PATCH | `/personal-flashcards/cards/:cardId` | Partial `{ word, meaning, example?, note? }` | `PersonalCard` | 400 validation, 401, 404 `CARD_NOT_FOUND` |
 | DELETE | `/personal-flashcards/cards/:cardId` | — | `{ id }` | 401, 404 `CARD_NOT_FOUND` |
 
-`PersonalDeck` has `title` (100 characters) and nullable `description` (300 characters). `PersonalCard` has `word` (120), `meaning` (255), nullable `example` (1000) and nullable `note` (300). A deck or card not owned by the current user is returned as not found.
+`PersonalDeck` has `title` (100 characters) and nullable `description` (300 characters). `PersonalCard` has `word` (200), `meaning` (500), nullable `example` (1000) and nullable `note` (300). A deck or card not owned by the current user is returned as not found.
 
 ### 4.3 Highlight translation (implemented)
 

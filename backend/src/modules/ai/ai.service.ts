@@ -34,6 +34,16 @@ export class AiService {
       throw new BadGatewayException('AI_SERVICE_FAILED');
     }
 
+    if (
+      record.meaningVi.length > 500 ||
+      (record.partOfSpeech && record.partOfSpeech.length > 80) ||
+      (record.pronunciation && record.pronunciation.length > 150) ||
+      (record.exampleKo && record.exampleKo.length > 500) ||
+      (record.exampleVi && record.exampleVi.length > 500)
+    ) {
+      throw new BadGatewayException('AI_SERVICE_FAILED');
+    }
+
     try {
       const saved = await this.cacheRepository.save(this.cacheRepository.create(record));
       return this.toResponse(text, saved, false);
