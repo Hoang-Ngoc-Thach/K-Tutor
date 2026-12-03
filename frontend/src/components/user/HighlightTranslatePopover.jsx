@@ -17,9 +17,11 @@ function clamp(value, min, max) {
 
 export default function HighlightTranslatePopover() {
   const { user } = useAuth();
+  const isLoggedIn = Boolean(user);
   const { speak, available } = useSpeak();
   const rootRef = useRef(null);
   const requestCounter = useRef(0);
+  const currentUserIdRef = useRef(user?.id ?? null);
   const [selection, setSelection] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -32,7 +34,7 @@ export default function HighlightTranslatePopover() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
-  const [backgroundSaveError, setBackgroundSaveError] = useState("");
+  const [backgroundSaveErrors, setBackgroundSaveErrors] = useState([]);
 
   const close = useCallback(() => {
     requestCounter.current += 1;
@@ -48,7 +50,9 @@ export default function HighlightTranslatePopover() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    currentUserIdRef.current = user?.id ?? null;
+    if (!isLoggedIn) {
+      setBackgroundSaveErrors([]);
       close();
       return undefined;
     }
@@ -91,7 +95,7 @@ export default function HighlightTranslatePopover() {
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("mousedown", onOutside);
     };
-  }, [user, close, selection?.open]);
+  }, [user?.id, isLoggedIn, close, selection?.open]);
 
   const loadTranslation = async () => {
     const currentRequest = ++requestCounter.current;
@@ -131,6 +135,7 @@ export default function HighlightTranslatePopover() {
   const saveCard = async () => {
     if (!result || !selection) return;
     const activeRequest = requestCounter.current;
+    const saveUserId = user?.id ?? null;
     if (activeRequest === requestCounter.current) {
       setSaving(true);
       setSaveError("");
@@ -161,8 +166,11 @@ export default function HighlightTranslatePopover() {
       const message = getPersonalFlashcardErrorMessage(saveRequestError);
       if (activeRequest === requestCounter.current) {
         setSaveError(message);
-      } else {
-        setBackgroundSaveError(message);
+      } else if (saveUserId && currentUserIdRef.current === saveUserId) {
+        setBackgroundSaveErrors((current) => [
+          ...current,
+          { id: `${Date.now()}-${Math.random()}`, word: result.text, message },
+        ]);
       }
     } finally {
       if (activeRequest === requestCounter.current) setSaving(false);
@@ -214,10 +222,14 @@ export default function HighlightTranslatePopover() {
           ) : null}
         </section>
       ))}
-      {backgroundSaveError ? (
-        <div role="alert" className="fixed bottom-4 right-4 z-[100] flex max-w-sm items-start gap-3 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700 shadow-xl">
-          <p className="flex-1">{backgroundSaveError}</p>
-          <button type="button" onClick={() => setBackgroundSaveError("")} aria-label="Đóng thông báo" className="rounded px-1 font-semibold text-red-700 hover:bg-red-50">×</button>
+      {backgroundSaveErrors.length ? (
+        <div className="fixed bottom-4 right-4 z-[100] flex max-w-sm flex-col gap-2">
+          {backgroundSaveErrors.map((item) => (
+            <div key={item.id} role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700 shadow-xl">
+              <p className="flex-1"><span className="font-semibold">{item.word}: </span>{item.message}</p>
+              <button type="button" onClick={() => setBackgroundSaveErrors((current) => current.filter((errorItem) => errorItem.id !== item.id))} aria-label={`Đóng thông báo lỗi lưu ${item.word}`} className="rounded px-1 font-semibold text-red-700 hover:bg-red-50">×</button>
+            </div>
+          ))}
         </div>
       ) : null}
     </div>
