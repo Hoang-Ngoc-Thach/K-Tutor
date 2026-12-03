@@ -98,26 +98,12 @@ The backend is located in:
 backend/
 ```
 
-### AI Service
+### AI Service (v1 vs v2)
 
-The AI Service handles AI-related functionality separately from the main backend.
+- **v1 (Current)**: Pronunciation uses the browser Web Speech API (`ko-KR`), while upcoming AI features (highlight-to-translate, TOPIK PDF/image OCR, and Writing 53/54 grading) call the **Google Gemini API** from the NestJS backend.
+- **v2 (`ai-service/`, model training in progress)**: Dedicated Python service under `ai-service/ocr/` and `ai-service/tts/` for self-hosted custom-trained OCR and TTS models.
 
-Current planned features include:
-
-* OCR for extracting text from images
-* Text-to-Speech for converting text into speech
-
-The AI Service is located in:
-
-```text
-ai-service/
-```
-
-More information is available in:
-
-```text
-ai-service/README.md
-```
+More information is available in `ai-service/README.md` and [System Architecture](docs/architecture/system-architecture.md).
 
 ## Main Features
 
@@ -125,18 +111,18 @@ ai-service/README.md
 
 * Level and topic browsing, vocabulary flashcards, and grammar reading.
 * Browser Web Speech API pronunciation for Korean learning content.
-* Vocabulary review games using vocabulary loaded from the backend API.
-* TOPIK exam management for admins and published exam practice for learners.
-* Admin TOPIK exam audio, question images, and listening audio ranges.
-* Admin user management, content management, and statistics dashboards.
+* Vocabulary review games and daily streak review using backend API data.
+* Personal Flashcards: learner-owned decks and cards CRUD, search, pronunciation, and flip/shuffle study mode.
+* TOPIK exam management for admins (audio upload, question images, categories, listening time ranges) and published exam practice for learners (per-question practice vs single-play exam mode, Study4-style result analytics).
+* Admin user management, content management (with `.xlsx` import), and statistics dashboards.
 * User registration, login, and role-based admin access.
 
-### Planned
+### In Progress / Planned
 
-* OCR for Korean text in uploaded images.
-* AI text-to-speech; pronunciation currently uses the browser Web Speech API.
-* AI feedback on learner-written Korean sentences.
-* Persistent learned state and learner progress summaries.
+* Highlight text to translate, lookup dictionary, and save directly to Personal Flashcards (via backend Gemini API).
+* Admin TOPIK PDF scanner tool (region-selection OCR and answer/transcript extraction via Gemini API).
+* TOPIK Writing questions (53/54) with grid input or handwriting upload and AI grading.
+* Custom-trained OCR & TTS models in `ai-service/` (v2).
 
 ## Technology Stack
 
@@ -250,6 +236,21 @@ Backend
               +----> OCR
               |
               +----> TTS
+```
+
+## Documentation & E2E Testing
+
+- Full project docs index: [docs/README.md](docs/README.md)
+- System architecture & ERD: [docs/architecture/system-architecture.md](docs/architecture/system-architecture.md)
+- API Contract: [docs/architecture/api-contract.md](docs/architecture/api-contract.md)
+- User Guide (Learner & Admin): [docs/user-guide.md](docs/user-guide.md)
+- UI Design Spec: [docs/design/ui-spec.md](docs/design/ui-spec.md)
+- Prompt Engineering Logs: [docs/AI_PROMPT_ENGINEERING_LOGS.md](docs/AI_PROMPT_ENGINEERING_LOGS.md)
+
+Run Playwright E2E tests from the repo root (generates an HTML report in `playwright-report/`):
+
+```powershell
+npm run test:e2e
 ```
 
 ## Project Status

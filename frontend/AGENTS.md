@@ -55,7 +55,7 @@ npm run lint
 npm run build
 ```
 
-No test runner exists; check the page manually with `npm run dev`.
+End-to-end UI tests use Playwright from the repository root (`npm run test:e2e`) and generate a verifiable HTML report in `playwright-report/`. See `e2e/README.md` for required test environment variables.
 
 ## Gotchas
 
