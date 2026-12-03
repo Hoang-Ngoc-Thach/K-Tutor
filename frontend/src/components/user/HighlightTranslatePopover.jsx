@@ -28,6 +28,7 @@ export default function HighlightTranslatePopover() {
   const [deckId, setDeckId] = useState("");
   const [newDeckTitle, setNewDeckTitle] = useState("");
   const [deckLoading, setDeckLoading] = useState(false);
+  const [deckLoadFailed, setDeckLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -38,6 +39,8 @@ export default function HighlightTranslatePopover() {
     setResult(null);
     setLoading(false);
     setDeckLoading(false);
+    setDeckLoadFailed(false);
+    setSaving(false);
     setError("");
     setSaveMessage("");
     setSaveError("");
@@ -94,6 +97,8 @@ export default function HighlightTranslatePopover() {
     setSelection((current) => (current ? { ...current, open: true } : current));
     setLoading(true);
     setDeckLoading(true);
+    setDeckLoadFailed(false);
+    setSaving(false);
     setError("");
     setResult(null);
     setDecks([]);
@@ -114,6 +119,7 @@ export default function HighlightTranslatePopover() {
         setDecks(decksOutcome.value);
         setDeckId(decksOutcome.value[0]?.id ?? "");
       } else {
+        setDeckLoadFailed(true);
         setSaveError(getPersonalFlashcardErrorMessage(decksOutcome.reason));
       }
     }
@@ -193,12 +199,12 @@ export default function HighlightTranslatePopover() {
                     </select>
                   </label>
                 ) : null}
-                {!deckLoading && !decks.length ? <label className="mt-3 block text-sm text-gray-700">Tên bộ thẻ mới
+                {!deckLoading && !deckLoadFailed && !decks.length ? <label className="mt-3 block text-sm text-gray-700">Tên bộ thẻ mới
                   <input value={newDeckTitle} onChange={(event) => setNewDeckTitle(event.target.value)} placeholder="Từ đã lưu" maxLength={100} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                 </label> : null}
                 {saveError ? <p role="alert" className="mt-2 text-sm text-red-600">{saveError}</p> : null}
                 {saveMessage ? <p role="status" className="mt-2 text-sm text-emerald-700">{saveMessage}</p> : null}
-                <button type="button" onClick={saveCard} disabled={saving || deckLoading} className="mt-3 w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? "Đang lưu..." : "Lưu thẻ"}</button>
+                <button type="button" onClick={saveCard} disabled={saving || deckLoading || deckLoadFailed} className="mt-3 w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? "Đang lưu..." : "Lưu thẻ"}</button>
               </div>
             </>
           ) : null}
