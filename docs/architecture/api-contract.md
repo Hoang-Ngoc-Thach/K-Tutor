@@ -1,6 +1,6 @@
 # API Contract
 
-**Status:** Draft — pending team approval
+**Status:** Accepted (synced with implemented v1 endpoints)
 
 Single source of truth for the frontend, backend and AI service. Derived from `3.5-feature-specification.md`. Sections marked **(Proposed)** go beyond the accepted PRD and need a PRD revision before implementation.
 
@@ -227,7 +227,7 @@ Delete accepts only IDs generated for the specified kind: local image IDs `image
 
 Both uploads validate the declared MIME type, filename extension and file signature. Local URLs are served under `/uploads` with byte-range support. The upload operation itself does not store metadata in the database; the TOPIK admin editor persists the returned URL and public ID when the exam is saved. The learner API exposes media URLs and question ranges but never exposes public IDs.
 
-Implementation status: Implemented (build and lint pass, manual test pending). The full backend lint command currently reports existing formatting issues in untouched files.
+Implementation status: Implemented and verified via backend unit tests and Playwright E2E (`e2e/topik-media.spec.mjs`). The full backend lint command currently reports existing formatting issues in untouched files.
 
 ## 11. Decisions to confirm
 
