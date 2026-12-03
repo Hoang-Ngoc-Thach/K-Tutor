@@ -137,7 +137,17 @@ All personal flashcard endpoints require an authenticated user and only return o
 | PATCH | `/personal-flashcards/cards/:cardId` | Partial `{ word, meaning, example?, note? }` | `PersonalCard` | 400 validation, 401, 404 `CARD_NOT_FOUND` |
 | DELETE | `/personal-flashcards/cards/:cardId` | — | `{ id }` | 401, 404 `CARD_NOT_FOUND` |
 
-`PersonalDeck` has `title` (100 characters) and nullable `description` (300 characters). `PersonalCard` has `word` (120), `meaning` (255), nullable `example` (1000) and nullable `note` (300). A deck or card not owned by the current user is returned as not found.
+`PersonalDeck` has `title` (100 characters) and nullable `description` (300 characters). `PersonalCard` has `word` (200), `meaning` (500), nullable `example` (1000) and nullable `note` (300). A deck or card not owned by the current user is returned as not found.
+
+### 4.3 Highlight translation (implemented)
+
+Requires an authenticated user. Korean text is cached by exact trimmed source text in `translation_cache`; cache hits do not call Gemini.
+
+| Method | Path | Body | Success `data` | Errors |
+| ------ | ---- | ---- | -------------- | ------ |
+| POST | `/ai/translate` | `{ text }` (trimmed, 1–200 characters) | `{ text, meaningVi, partOfSpeech, pronunciation, exampleKo, exampleVi, cached }` | 400 validation, 401, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
+
+Gemini credentials are configured through `GEMINI_API_KEY`; `GEMINI_MODEL` defaults to `gemini-2.5-flash`. The frontend can save a returned translation as a personal flashcard using the personal flashcard endpoints above.
 
 ## 5. Scan to speech
 

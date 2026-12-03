@@ -5,13 +5,13 @@ export class CreatePersonalCardDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
-  @MaxLength(120)
+  @MaxLength(200)
   word: string;
 
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
-  @MaxLength(255)
+  @MaxLength(500)
   meaning: string;
 
   @IsOptional()

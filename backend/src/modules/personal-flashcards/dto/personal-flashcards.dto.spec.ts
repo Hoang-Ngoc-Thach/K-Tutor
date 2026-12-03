@@ -22,8 +22,8 @@ describe('Personal flashcard DTOs', () => {
       meaning: '   ',
     });
     const tooLong = plainToInstance(CreatePersonalCardDto, {
-      word: '가'.repeat(121),
-      meaning: 'a'.repeat(256),
+      word: '가'.repeat(201),
+      meaning: 'a'.repeat(501),
     });
 
     expect(await validate(empty)).not.toHaveLength(0);
