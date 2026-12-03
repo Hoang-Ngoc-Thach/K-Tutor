@@ -1,0 +1,35 @@
+import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+
+@Injectable()
+export class GeminiService {
+  async generateJson(prompt: string): Promise<Record<string, unknown>> {
+    const apiKey = process.env.GEMINI_API_KEY;
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    if (!apiKey) throw new ServiceUnavailableException('AI_NOT_CONFIGURED');
+
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json' },
+          }),
+        },
+      );
+      if (!response.ok) throw new Error('Gemini API returned an error');
+      const payload = await response.json();
+      const output = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (typeof output !== 'string') throw new Error('Gemini response was empty');
+      const parsed = JSON.parse(output);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Gemini response was not a JSON object');
+      }
+      return parsed;
+    } catch {
+      throw new BadGatewayException('AI_SERVICE_FAILED');
+    }
+  }
+}

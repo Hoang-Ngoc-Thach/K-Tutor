@@ -4,6 +4,7 @@ import UserSidebar from "./UserSidebar";
 import UserHeader from "./UserHeader";
 import Footer from "./Footer";
 import { USER_NAV_ITEMS } from "./navItems";
+import HighlightTranslatePopover from "../../components/user/HighlightTranslatePopover";
 
 export default function UserLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -14,6 +15,7 @@ export default function UserLayout() {
 
   return (
     <div className="min-h-screen flex bg-gray-50">
+      <HighlightTranslatePopover />
       <UserSidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}

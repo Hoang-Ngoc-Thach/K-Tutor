@@ -11,6 +11,7 @@ import { StudyModule } from './modules/study/study.module';
 import { TopikModule } from './modules/topik/topik.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { PersonalFlashcardsModule } from './modules/personal-flashcards/personal-flashcards.module';
+import { AiModule } from './modules/ai/ai.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { PersonalFlashcardsModule } from './modules/personal-flashcards/personal
     StorageModule,
     StudyModule,
     PersonalFlashcardsModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [AppService],
