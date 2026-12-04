@@ -346,7 +346,7 @@ export default function AdminTopikEditor() {
   function applyParsedQuestionValues(items, field, label, targetSection) {
     if (!Array.isArray(items) || items.length === 0) {
       setMediaError(`Không tìm thấy ${label} hợp lệ trong PDF.`);
-      return;
+      return 0;
     }
 
     const questionSnapshot = form.questions;
@@ -358,7 +358,7 @@ export default function AdminTopikEditor() {
       setMediaError(field === "script"
         ? "Không có câu nghe để ghép lời thoại."
         : "Không có câu hỏi thuộc phần thi đã chọn để ghép đáp án.");
-      return;
+      return 0;
     }
 
     const patchByQuestionId = new Map();
@@ -431,7 +431,7 @@ export default function AdminTopikEditor() {
 
     if (patchByQuestionId.size === 0) {
       setMediaError(warnings.join(" ") || `Không ghép được ${label}. Hãy đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
-      return;
+      return 0;
     }
     setForm((previous) => ({
       ...previous,
@@ -442,14 +442,15 @@ export default function AdminTopikEditor() {
     }));
     setMediaError(warnings.join(" "));
     markChanged();
+    return patchByQuestionId.size;
   }
 
   function applyScannedAnswers(answers, targetSection) {
-    applyParsedQuestionValues(answers, "answerIndex", "đáp án", targetSection);
+    return applyParsedQuestionValues(answers, "answerIndex", "đáp án", targetSection);
   }
 
   function applyScannedScripts(scripts) {
-    applyParsedQuestionValues(scripts, "script", "lời thoại");
+    return applyParsedQuestionValues(scripts, "script", "lời thoại");
   }
 
   async function handleUpload(kind, file, questionId = null) {

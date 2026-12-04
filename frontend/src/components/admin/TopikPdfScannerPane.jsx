@@ -222,12 +222,14 @@ export default function TopikPdfScannerPane({
       if (!text) throw new Error("PDF không có lớp văn bản để trích xuất.");
       if (type === "answers") {
         const data = await parseTopikAnswersRequest(text);
-        if (isCurrent()) onApplyAnswers(data.answers ?? [], defaultSection);
-        return `Đã ghép ${data.answers?.length ?? 0} đáp án theo số câu.`;
+        const applied = isCurrent()
+          ? onApplyAnswers(data.answers ?? [], defaultSection)
+          : 0;
+        return applied > 0 ? `Đã ghép ${applied} đáp án vào câu hỏi.` : "";
       }
       const data = await parseTopikScriptsRequest(text);
-      if (isCurrent()) onApplyScripts(data.scripts ?? []);
-      return `Đã ghép ${data.scripts?.length ?? 0} lời thoại theo số câu.`;
+      const applied = isCurrent() ? onApplyScripts(data.scripts ?? []) : 0;
+      return applied > 0 ? `Đã ghép lời thoại vào ${applied} câu nghe.` : "";
     });
   }
 
