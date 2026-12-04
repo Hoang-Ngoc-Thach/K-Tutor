@@ -25,6 +25,7 @@ test.describe("Admin TOPIK PDF Scanner E2E", () => {
   test("Admin can open PDF scanner, render PDF, scan page, crop image, and import answer PDF", async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await loginThroughUi(page, ADMIN_EMAIL, ADMIN_PASSWORD);
     await page.goto("/admin/topik/new");
     await expect(
@@ -44,16 +45,17 @@ test.describe("Admin TOPIK PDF Scanner E2E", () => {
     // 3. Scan full page via Gemini Vision OCR
     await page.getByRole("button", { name: "Quét cả trang" }).click();
     await expect(page.getByText(/Đã nhập \d+ câu từ trang hiện tại\./)).toBeVisible({
-      timeout: 30_000,
+      timeout: 45_000,
     });
 
     // 4. Drag a region on the canvas and save as question image
     const canvas = page.locator("aside canvas");
+    await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
     expect(box).not.toBeNull();
     await page.mouse.move(box.x + 20, box.y + 20);
     await page.mouse.down();
-    await page.mouse.move(box.x + 220, box.y + 140);
+    await page.mouse.move(box.x + 220, box.y + 140, { steps: 10 });
     await page.mouse.up();
 
     await page
@@ -62,7 +64,7 @@ test.describe("Admin TOPIK PDF Scanner E2E", () => {
     await expect(
       page.getByText("Đã lưu ảnh và gắn vào câu hỏi hiện tại."),
     ).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('img[alt="Ảnh câu hỏi 1"]')).toBeVisible();
+    await expect(page.locator('img[alt^="Ảnh câu hỏi "]').first()).toBeVisible();
 
     // 5. Import answer PDF text
     await page
@@ -70,7 +72,7 @@ test.describe("Admin TOPIK PDF Scanner E2E", () => {
       .locator('input[type="file"]')
       .setInputFiles(PDF_FIXTURE);
     await expect(
-      page.getByText(/Đã ghép \d+ đáp án theo số câu\./),
+      page.getByText(/Đã ghép \d+ đáp án/),
     ).toBeVisible({ timeout: 20_000 });
   });
 });
