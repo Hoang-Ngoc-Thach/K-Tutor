@@ -147,6 +147,28 @@ describe('TOPIK media DTO validation', () => {
     expect(await getValidationMessages(exam)).toEqual([]);
   });
 
+  it('accepts a nullable source number and validates positive source numbers', async () => {
+    const nullableExam = {
+      ...validExam,
+      questions: [{ ...validExam.questions[0], sourceNumber: null }],
+    };
+    expect(await getValidationMessages(nullableExam)).toEqual([]);
+
+    const validExamWithSourceNumber = {
+      ...validExam,
+      questions: [{ ...validExam.questions[0], sourceNumber: '12' }],
+    };
+    expect(await getValidationMessages(validExamWithSourceNumber)).toEqual([]);
+  });
+
+  it.each([0, 501, 1.5])('rejects source number %p', async (sourceNumber) => {
+    const exam = {
+      ...validExam,
+      questions: [{ ...validExam.questions[0], sourceNumber }],
+    };
+    expect(await getValidationMessages(exam).then((messages) => messages.length)).toBeGreaterThan(0);
+  });
+
   it('accepts HTTPS URLs with storage IDs that match their media kind', async () => {
     const exam = {
       ...validExam,

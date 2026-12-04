@@ -40,6 +40,9 @@ export class TopikQuestion {
   @Column({ type: 'int' })
   answerIndex: number;
 
+  @Column({ name: 'source_number', type: 'int', nullable: true })
+  sourceNumber: number | null;
+
   @Column({ type: 'text', nullable: true })
   explanation: string | null;
 

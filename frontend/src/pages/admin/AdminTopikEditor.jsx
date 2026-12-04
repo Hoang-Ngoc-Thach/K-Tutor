@@ -49,6 +49,7 @@ function createEmptyExam() {
 function createEmptyQuestion(section) {
   return {
     ...emptyQuestion(section),
+    sourceNumber: null,
     imageUrl: "",
     imagePublicId: "",
     audioStartSec: "",
@@ -57,13 +58,13 @@ function createEmptyQuestion(section) {
   };
 }
 
-function getQuestionSourceNumber(question, fallback = null) {
+function getQuestionSourceNumber(question) {
   if (Number.isInteger(question?.questionNumber) && question.questionNumber > 0) {
     return question.questionNumber;
   }
   const leadingNumber = String(question?.text ?? "").match(/^\s*(\d+)\s*[.)]/);
   if (leadingNumber) return Number(leadingNumber[1]);
-  return fallback;
+  return null;
 }
 
 function collectUploadRefs(exam) {
@@ -130,6 +131,7 @@ function toEditorForm(exam) {
       ? exam.questions.map((question) => ({
           ...question,
           id: question.id ?? emptyQuestion(question.section).id,
+          sourceNumber: question.sourceNumber ?? null,
           text: question.text ?? "",
           passage: question.passage ?? "",
           script: question.script ?? "",
@@ -308,7 +310,7 @@ export default function AdminTopikEditor() {
               ? [...scanned.options, "", "", "", ""].slice(0, 4)
               : ["", "", "", ""],
             category: scanned.category ?? "",
-            sourceNumber: getQuestionSourceNumber(scanned, question.sourceNumber),
+            sourceNumber: getQuestionSourceNumber(scanned) ?? question.sourceNumber ?? null,
           }
         : question),
     }));
@@ -325,7 +327,7 @@ export default function AdminTopikEditor() {
 
   function importScannedQuestions(questions) {
     if (!Array.isArray(questions) || questions.length === 0) return;
-    const imported = questions.map((question, index) => ({
+    const imported = questions.map((question) => ({
       ...createEmptyQuestion(question.section === "listening" ? "listening" : "reading"),
       text: question.text ?? "",
       passage: question.passage ?? "",
@@ -334,37 +336,93 @@ export default function AdminTopikEditor() {
         ? [...question.options, "", "", "", ""].slice(0, 4)
         : ["", "", "", ""],
       category: question.category ?? "",
-      sourceNumber: getQuestionSourceNumber(question, index + 1),
+      sourceNumber: getQuestionSourceNumber(question),
     }));
     setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
     setCurrentQuestionIndex(form.questions.length);
     markChanged();
   }
 
-  function applyScannedAnswers(answers) {
+  function applyParsedQuestionValues(items, field, label) {
+    if (!Array.isArray(items) || items.length === 0) {
+      setMediaError(`Không tìm thấy ${label} hợp lệ trong PDF.`);
+      return;
+    }
+
+    const matchedByQuestion = new Map();
+    const consumedItems = new Set();
+    form.questions.forEach((question, questionIndex) => {
+      if (!Number.isInteger(question.sourceNumber) || question.sourceNumber < 1) return;
+      const itemIndex = items.findIndex((item, index) =>
+        !consumedItems.has(index) && item.questionNumber === question.sourceNumber,
+      );
+      if (itemIndex >= 0) {
+        matchedByQuestion.set(questionIndex, items[itemIndex]);
+        consumedItems.add(itemIndex);
+      }
+    });
+
+    const unmatchedItemIndexes = items
+      .map((_, index) => index)
+      .filter((index) => !consumedItems.has(index));
+    const unmatchedQuestionIndexes = form.questions
+      .map((_, index) => index)
+      .filter((index) => !matchedByQuestion.has(index));
+    const unnumberedQuestionIndexes = form.questions
+      .map((question, index) => ({ question, index }))
+      .filter(({ question }) => !Number.isInteger(question.sourceNumber) || question.sourceNumber < 1)
+      .map(({ index }) => index);
+
+    const needsFallback =
+      unnumberedQuestionIndexes.length > 0 ||
+      matchedByQuestion.size === 0 ||
+      unmatchedItemIndexes.length > 0;
+    let matchingWarning = "";
+    if (needsFallback) {
+      const fallbackQuestions = unnumberedQuestionIndexes.length > 0
+        ? unnumberedQuestionIndexes
+        : unmatchedQuestionIndexes;
+      if (unmatchedItemIndexes.length > 0 && fallbackQuestions.length > 0) {
+        const confirmed = window.confirm(
+          `Một số câu chưa có hoặc không khớp “Số câu gốc (PDF)”. Bạn có muốn ghép ${label} còn lại theo thứ tự vị trí không?`,
+        );
+        if (confirmed) {
+          unmatchedItemIndexes.forEach((itemIndex, position) => {
+            const questionIndex = fallbackQuestions[position];
+            if (questionIndex !== undefined) matchedByQuestion.set(questionIndex, items[itemIndex]);
+          });
+          if (unmatchedItemIndexes.length > fallbackQuestions.length) {
+            matchingWarning = `Một số ${label} chưa được ghép. Hãy đặt “Số câu gốc (PDF)” cho các câu còn lại.`;
+          }
+        } else {
+          matchingWarning = `Chưa ghép ${label} theo vị trí. Hãy đặt “Số câu gốc (PDF)” cho câu cần ghép.`;
+        }
+      } else {
+        matchingWarning = `Có câu chưa được ghép ${label}. Hãy kiểm tra và đặt “Số câu gốc (PDF)” cho các câu tương ứng.`;
+      }
+    }
+
+    if (matchedByQuestion.size === 0) {
+      setMediaError(matchingWarning || `Không ghép được ${label}. Hãy đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
+      return;
+    }
     setForm((previous) => ({
       ...previous,
       questions: previous.questions.map((question, index) => {
-        const hasSourceNumbers = previous.questions.some((item) => Number.isInteger(item.sourceNumber) && item.sourceNumber > 0);
-        const questionNumber = hasSourceNumbers ? question.sourceNumber : index + 1;
-        const found = answers.find((answer) => answer.questionNumber === questionNumber);
-        return found ? { ...question, answerIndex: found.answerIndex } : question;
+        const matched = matchedByQuestion.get(index);
+        return matched ? { ...question, [field]: matched[field] } : question;
       }),
     }));
+    setMediaError(matchingWarning);
     markChanged();
   }
 
+  function applyScannedAnswers(answers) {
+    applyParsedQuestionValues(answers, "answerIndex", "đáp án");
+  }
+
   function applyScannedScripts(scripts) {
-    setForm((previous) => ({
-      ...previous,
-      questions: previous.questions.map((question, index) => {
-        const hasSourceNumbers = previous.questions.some((item) => Number.isInteger(item.sourceNumber) && item.sourceNumber > 0);
-        const questionNumber = hasSourceNumbers ? question.sourceNumber : index + 1;
-        const found = scripts.find((script) => script.questionNumber === questionNumber);
-        return found ? { ...question, script: found.script } : question;
-      }),
-    }));
-    markChanged();
+    applyParsedQuestionValues(scripts, "script", "lời thoại");
   }
 
   async function handleUpload(kind, file, questionId = null) {
@@ -552,6 +610,7 @@ export default function AdminTopikEditor() {
             ? Number(question.audioEndSec)
             : null,
         category: (question.category ?? "").trim(),
+        sourceNumber: question.sourceNumber ? Number(question.sourceNumber) : null,
       })),
     };
 
@@ -1040,6 +1099,25 @@ export default function AdminTopikEditor() {
                         </option>
                       ))}
                     </select>
+                  </Field>
+
+                  <Field label="Số câu gốc (PDF)">
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="1"
+                      value={currentQuestion.sourceNumber ?? ""}
+                      onChange={(event) =>
+                        updateQuestion(currentQuestionIndex, {
+                          sourceNumber: event.target.value === ""
+                            ? null
+                            : Number(event.target.value),
+                        })
+                      }
+                      placeholder="Không bắt buộc"
+                      className={`${inputClass} max-w-40`}
+                    />
                   </Field>
 
                   <Field label="Nội dung câu hỏi">
