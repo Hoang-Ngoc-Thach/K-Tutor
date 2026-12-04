@@ -57,6 +57,15 @@ function createEmptyQuestion(section) {
   };
 }
 
+function getQuestionSourceNumber(question, fallback = null) {
+  if (Number.isInteger(question?.questionNumber) && question.questionNumber > 0) {
+    return question.questionNumber;
+  }
+  const leadingNumber = String(question?.text ?? "").match(/^\s*(\d+)\s*[.)]/);
+  if (leadingNumber) return Number(leadingNumber[1]);
+  return fallback;
+}
+
 function collectUploadRefs(exam) {
   const uploads = [];
   if (exam.audioPublicId) {
@@ -147,6 +156,7 @@ export default function AdminTopikEditor() {
   const { examId } = useParams();
   const navigate = useNavigate();
   const [form, setForm] = useState(createEmptyExam);
+  const formRef = useRef(form);
   const [loadedExamId, setLoadedExamId] = useState(null);
   const [loadErrorState, setLoadErrorState] = useState(null);
   const [saveError, setSaveError] = useState("");
@@ -173,6 +183,10 @@ export default function AdminTopikEditor() {
       : "";
   const isLoading =
     Boolean(examId) && loadedExamId !== examId && !loadError;
+
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
 
   useEffect(() => {
     if (!examId) return undefined;
@@ -279,18 +293,26 @@ export default function AdminTopikEditor() {
     markChanged();
   }
 
-  function applyScannedQuestion(questionData) {
-    if (!questionData || currentQuestionIndex < 0) return;
-    updateQuestion(currentQuestionIndex, {
-      section: questionData.section === "listening" ? "listening" : "reading",
-      text: questionData.text ?? "",
-      passage: questionData.passage ?? "",
-      script: questionData.script ?? "",
-      options: Array.isArray(questionData.options)
-        ? [...questionData.options, "", "", "", ""].slice(0, 4)
-        : ["", "", "", ""],
-      category: questionData.category ?? "",
-    });
+  function applyScannedQuestion(targetQuestionId, scanned) {
+    if (!targetQuestionId || !scanned || !formRef.current.questions.some((question) => question.id === targetQuestionId)) return;
+    setForm((previous) => ({
+      ...previous,
+      questions: previous.questions.map((question) => question.id === targetQuestionId
+        ? {
+            ...question,
+            section: scanned.section === "listening" ? "listening" : "reading",
+            text: scanned.text ?? "",
+            passage: scanned.passage ?? "",
+            script: scanned.script ?? "",
+            options: Array.isArray(scanned.options)
+              ? [...scanned.options, "", "", "", ""].slice(0, 4)
+              : ["", "", "", ""],
+            category: scanned.category ?? "",
+            sourceNumber: getQuestionSourceNumber(scanned, question.sourceNumber),
+          }
+        : question),
+    }));
+    markChanged();
   }
 
   function applyScannedImage(uploaded) {
@@ -303,7 +325,7 @@ export default function AdminTopikEditor() {
 
   function importScannedQuestions(questions) {
     if (!Array.isArray(questions) || questions.length === 0) return;
-    const imported = questions.map((question) => ({
+    const imported = questions.map((question, index) => ({
       ...createEmptyQuestion(question.section === "listening" ? "listening" : "reading"),
       text: question.text ?? "",
       passage: question.passage ?? "",
@@ -312,6 +334,7 @@ export default function AdminTopikEditor() {
         ? [...question.options, "", "", "", ""].slice(0, 4)
         : ["", "", "", ""],
       category: question.category ?? "",
+      sourceNumber: getQuestionSourceNumber(question, index + 1),
     }));
     setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
     setCurrentQuestionIndex(form.questions.length);
@@ -322,7 +345,9 @@ export default function AdminTopikEditor() {
     setForm((previous) => ({
       ...previous,
       questions: previous.questions.map((question, index) => {
-        const found = answers.find((answer) => answer.questionNumber === index + 1);
+        const hasSourceNumbers = previous.questions.some((item) => Number.isInteger(item.sourceNumber) && item.sourceNumber > 0);
+        const questionNumber = hasSourceNumbers ? question.sourceNumber : index + 1;
+        const found = answers.find((answer) => answer.questionNumber === questionNumber);
         return found ? { ...question, answerIndex: found.answerIndex } : question;
       }),
     }));
@@ -333,7 +358,9 @@ export default function AdminTopikEditor() {
     setForm((previous) => ({
       ...previous,
       questions: previous.questions.map((question, index) => {
-        const found = scripts.find((script) => script.questionNumber === index + 1);
+        const hasSourceNumbers = previous.questions.some((item) => Number.isInteger(item.sourceNumber) && item.sourceNumber > 0);
+        const questionNumber = hasSourceNumbers ? question.sourceNumber : index + 1;
+        const found = scripts.find((script) => script.questionNumber === questionNumber);
         return found ? { ...question, script: found.script } : question;
       }),
     }));

@@ -59,7 +59,7 @@ export class AiService {
 
   async ocrTopikQuestion(dto: OcrTopikQuestionDto) {
     const generated = await this.geminiService.generateJsonWithParts([
-      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"section":"reading|listening","text":"question text","passage":null,"options":["A","B","C","D"],"category":null,"script":null}]}. Preserve Korean text. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. Passage/category/script must be strings or null. Options must contain exactly four strings.` },
+      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"questionNumber":1,"section":"reading|listening","text":"question text","passage":null,"options":["A","B","C","D"],"category":null,"script":null}]}. Preserve Korean text and the original printed question number when visible; use null when no number is visible. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. Passage/category/script must be strings or null. Options must contain exactly four strings.` },
       { inlineData: { mimeType: dto.mimeType, data: dto.imageBase64 } },
     ]);
     try {
@@ -71,6 +71,7 @@ export class AiService {
         while (normalized.length < 4) normalized.push('');
         if (normalized.every((option) => !option)) throw new Error();
         return {
+          questionNumber: this.toPositiveInteger(question.questionNumber),
           section: question.section === 'listening' || question.section === 'reading' ? question.section : dto.defaultSection ?? 'reading',
           text: question.text.trim(),
           passage: this.nullableString(question.passage),
@@ -92,8 +93,8 @@ export class AiService {
     return {
       answers: generated.answers
         .map((item: any) => ({
-          questionNumber: item?.questionNumber == null ? Number.NaN : Number(item.questionNumber),
-          answerIndex: item?.answerIndex == null ? Number.NaN : Number(item.answerIndex),
+          questionNumber: this.toFiniteNumber(item?.questionNumber),
+          answerIndex: this.toFiniteNumber(item?.answerIndex),
         }))
         .filter((item) => Number.isInteger(item.questionNumber) && item.questionNumber >= 1 && Number.isInteger(item.answerIndex) && item.answerIndex >= 0 && item.answerIndex <= 3),
     };
@@ -102,7 +103,30 @@ export class AiService {
   async parseTopikScripts(text: string) {
     const generated = await this.geminiService.generateJson(`Extract listening transcripts by question number from this TOPIK transcript text. Return JSON {"scripts":[{"questionNumber":1,"script":"..."}]}. questionNumber is 1-based; preserve Korean wording. Text: ${JSON.stringify(text)}`);
     if (!Array.isArray(generated.scripts)) throw new BadGatewayException('AI_SERVICE_FAILED');
-    return { scripts: generated.scripts.map((item: any) => ({ questionNumber: Number(item?.questionNumber), script: typeof item?.script === 'string' ? item.script.trim() : '' })).filter((item) => Number.isInteger(item.questionNumber) && item.questionNumber >= 1 && item.script) };
+    return {
+      scripts: generated.scripts
+        .map((item: any) => ({
+          questionNumber: this.toFiniteNumber(item?.questionNumber),
+          script: typeof item?.script === 'string' ? item.script.trim() : '',
+        }))
+        .filter((item) => Number.isInteger(item.questionNumber) && item.questionNumber >= 1 && item.script),
+    };
+  }
+
+  private toFiniteNumber(value: unknown): number {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : Number.NaN;
+    if (typeof value !== 'string') return Number.NaN;
+    const trimmed = value.trim();
+    if (!trimmed || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
+      return Number.NaN;
+    }
+    const number = Number(trimmed);
+    return Number.isFinite(number) ? number : Number.NaN;
+  }
+
+  private toPositiveInteger(value: unknown): number | null {
+    const number = this.toFiniteNumber(value);
+    return Number.isInteger(number) && number > 0 ? number : null;
   }
 
   private nullableString(value: unknown): string | null {
