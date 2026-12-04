@@ -222,7 +222,7 @@ export default function TopikPdfScannerPane({
       if (!text) throw new Error("PDF không có lớp văn bản để trích xuất.");
       if (type === "answers") {
         const data = await parseTopikAnswersRequest(text);
-        if (isCurrent()) onApplyAnswers(data.answers ?? []);
+        if (isCurrent()) onApplyAnswers(data.answers ?? [], defaultSection);
         return `Đã ghép ${data.answers?.length ?? 0} đáp án theo số câu.`;
       }
       const data = await parseTopikScriptsRequest(text);

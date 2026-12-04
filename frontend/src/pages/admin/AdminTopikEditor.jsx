@@ -343,21 +343,50 @@ export default function AdminTopikEditor() {
     markChanged();
   }
 
-  function applyParsedQuestionValues(items, field, label) {
+  function applyParsedQuestionValues(items, field, label, targetSection) {
     if (!Array.isArray(items) || items.length === 0) {
       setMediaError(`Không tìm thấy ${label} hợp lệ trong PDF.`);
       return;
     }
 
-    const matchedByQuestion = new Map();
+    const questionSnapshot = form.questions;
+    const targetQuestions = questionSnapshot.filter((question) => {
+      if (field === "script" && question.section !== "listening") return false;
+      return !targetSection || field === "script" || question.section === targetSection;
+    });
+    if (targetQuestions.length === 0) {
+      setMediaError(field === "script"
+        ? "Không có câu nghe để ghép lời thoại."
+        : "Không có câu hỏi thuộc phần thi đã chọn để ghép đáp án.");
+      return;
+    }
+
+    const patchByQuestionId = new Map();
     const consumedItems = new Set();
-    form.questions.forEach((question, questionIndex) => {
-      if (!Number.isInteger(question.sourceNumber) || question.sourceNumber < 1) return;
-      const itemIndex = items.findIndex((item, index) =>
-        !consumedItems.has(index) && item.questionNumber === question.sourceNumber,
-      );
-      if (itemIndex >= 0) {
-        matchedByQuestion.set(questionIndex, items[itemIndex]);
+    const ambiguousQuestionIds = new Set();
+    const warnings = [];
+    const sourceNumbers = [...new Set(items
+      .map((item) => item.questionNumber)
+      .filter((number) => Number.isInteger(number) && number > 0))];
+
+    sourceNumbers.forEach((sourceNumber) => {
+      const itemIndexes = items
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.questionNumber === sourceNumber)
+        .map(({ index }) => index);
+      const questionMatches = targetQuestions.filter((question) => question.sourceNumber === sourceNumber);
+
+      if (questionMatches.length > 1 || itemIndexes.length > 1) {
+        questionMatches.forEach((question) => ambiguousQuestionIds.add(question.id));
+        itemIndexes.forEach((index) => consumedItems.add(index));
+        warnings.push(`Số câu gốc ${sourceNumber} bị trùng hoặc không duy nhất; đã bỏ qua để tránh ghi nhầm.`);
+        return;
+      }
+
+      if (questionMatches.length === 1 && itemIndexes.length === 1) {
+        const question = questionMatches[0];
+        const itemIndex = itemIndexes[0];
+        patchByQuestionId.set(question.id, { [field]: items[itemIndex][field] });
         consumedItems.add(itemIndex);
       }
     });
@@ -365,60 +394,58 @@ export default function AdminTopikEditor() {
     const unmatchedItemIndexes = items
       .map((_, index) => index)
       .filter((index) => !consumedItems.has(index));
-    const unmatchedQuestionIndexes = form.questions
-      .map((_, index) => index)
-      .filter((index) => !matchedByQuestion.has(index));
-    const unnumberedQuestionIndexes = form.questions
-      .map((question, index) => ({ question, index }))
-      .filter(({ question }) => !Number.isInteger(question.sourceNumber) || question.sourceNumber < 1)
-      .map(({ index }) => index);
+    const unmatchedQuestions = targetQuestions.filter((question) =>
+      !patchByQuestionId.has(question.id) && !ambiguousQuestionIds.has(question.id),
+    );
+    const unnumberedQuestions = unmatchedQuestions.filter((question) =>
+      !Number.isInteger(question.sourceNumber) || question.sourceNumber < 1,
+    );
 
     const needsFallback =
-      unnumberedQuestionIndexes.length > 0 ||
-      matchedByQuestion.size === 0 ||
+      unnumberedQuestions.length > 0 ||
+      patchByQuestionId.size === 0 ||
       unmatchedItemIndexes.length > 0;
-    let matchingWarning = "";
     if (needsFallback) {
-      const fallbackQuestions = unnumberedQuestionIndexes.length > 0
-        ? unnumberedQuestionIndexes
-        : unmatchedQuestionIndexes;
+      const fallbackQuestions = unnumberedQuestions.length > 0
+        ? unnumberedQuestions
+        : unmatchedQuestions;
       if (unmatchedItemIndexes.length > 0 && fallbackQuestions.length > 0) {
         const confirmed = window.confirm(
           `Một số câu chưa có hoặc không khớp “Số câu gốc (PDF)”. Bạn có muốn ghép ${label} còn lại theo thứ tự vị trí không?`,
         );
         if (confirmed) {
           unmatchedItemIndexes.forEach((itemIndex, position) => {
-            const questionIndex = fallbackQuestions[position];
-            if (questionIndex !== undefined) matchedByQuestion.set(questionIndex, items[itemIndex]);
+            const question = fallbackQuestions[position];
+            if (question) patchByQuestionId.set(question.id, { [field]: items[itemIndex][field] });
           });
           if (unmatchedItemIndexes.length > fallbackQuestions.length) {
-            matchingWarning = `Một số ${label} chưa được ghép. Hãy đặt “Số câu gốc (PDF)” cho các câu còn lại.`;
+            warnings.push(`Một số ${label} chưa được ghép. Hãy đặt “Số câu gốc (PDF)” cho các câu còn lại.`);
           }
         } else {
-          matchingWarning = `Chưa ghép ${label} theo vị trí. Hãy đặt “Số câu gốc (PDF)” cho câu cần ghép.`;
+          warnings.push(`Chưa ghép ${label} theo vị trí. Hãy đặt “Số câu gốc (PDF)” cho câu cần ghép.`);
         }
       } else {
-        matchingWarning = `Có câu chưa được ghép ${label}. Hãy kiểm tra và đặt “Số câu gốc (PDF)” cho các câu tương ứng.`;
+        warnings.push(`Có câu chưa được ghép ${label}. Hãy kiểm tra và đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
       }
     }
 
-    if (matchedByQuestion.size === 0) {
-      setMediaError(matchingWarning || `Không ghép được ${label}. Hãy đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
+    if (patchByQuestionId.size === 0) {
+      setMediaError(warnings.join(" ") || `Không ghép được ${label}. Hãy đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
       return;
     }
     setForm((previous) => ({
       ...previous,
-      questions: previous.questions.map((question, index) => {
-        const matched = matchedByQuestion.get(index);
-        return matched ? { ...question, [field]: matched[field] } : question;
+      questions: previous.questions.map((question) => {
+        const patch = patchByQuestionId.get(question.id);
+        return patch ? { ...question, ...patch } : question;
       }),
     }));
-    setMediaError(matchingWarning);
+    setMediaError(warnings.join(" "));
     markChanged();
   }
 
-  function applyScannedAnswers(answers) {
-    applyParsedQuestionValues(answers, "answerIndex", "đáp án");
+  function applyScannedAnswers(answers, targetSection) {
+    applyParsedQuestionValues(answers, "answerIndex", "đáp án", targetSection);
   }
 
   function applyScannedScripts(scripts) {
@@ -610,7 +637,12 @@ export default function AdminTopikEditor() {
             ? Number(question.audioEndSec)
             : null,
         category: (question.category ?? "").trim(),
-        sourceNumber: question.sourceNumber ? Number(question.sourceNumber) : null,
+        sourceNumber:
+          question.sourceNumber === null ||
+          question.sourceNumber === undefined ||
+          String(question.sourceNumber).trim() === ""
+            ? null
+            : Number(question.sourceNumber),
       })),
     };
 

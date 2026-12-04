@@ -97,6 +97,14 @@ export function validateTopikExam(exam, audioDurationSec = null) {
       addQuestionError("chưa nhập nội dung câu hỏi.");
     }
 
+    const sourceNumberText = String(question.sourceNumber ?? "").trim();
+    if (sourceNumberText !== "") {
+      const sourceNumber = Number(sourceNumberText);
+      if (!Number.isInteger(sourceNumber) || sourceNumber < 1 || sourceNumber > 500) {
+        addQuestionError("Số câu gốc (PDF) phải là số nguyên từ 1 đến 500.");
+      }
+    }
+
     const options = Array.isArray(question.options) ? question.options : [];
     if (options.some((option) => !String(option ?? "").trim())) {
       addQuestionError("cần nhập đủ 4 đáp án.");
