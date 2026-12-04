@@ -48,6 +48,13 @@ const transformAudioTime = ({ value }: { value: unknown }) => {
 };
 
 export class TopikQuestionDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  sourceNumber?: number | null;
+
   @IsEnum(TopikSection)
   section: TopikSection;
 

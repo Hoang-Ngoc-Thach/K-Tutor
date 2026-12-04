@@ -256,6 +256,7 @@ export class TopikExamsService {
       script: isListening ? question.script || null : null,
       options: question.options,
       answerIndex: question.answerIndex,
+      sourceNumber: question.sourceNumber ?? null,
       explanation: question.explanation || null,
       imageUrl: question.imageUrl || null,
       imagePublicId: question.imagePublicId || null,

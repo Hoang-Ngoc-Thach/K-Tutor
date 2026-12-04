@@ -29,6 +29,7 @@ import {
   validateTopikExam,
 } from "../../components/user/topik/topikUtils";
 import AdminSidebar from "../../layout/admin/AdminSidebar";
+import TopikPdfScannerPane from "../../components/admin/TopikPdfScannerPane";
 
 function createEmptyExam() {
   return {
@@ -48,12 +49,22 @@ function createEmptyExam() {
 function createEmptyQuestion(section) {
   return {
     ...emptyQuestion(section),
+    sourceNumber: null,
     imageUrl: "",
     imagePublicId: "",
     audioStartSec: "",
     audioEndSec: "",
     category: "",
   };
+}
+
+function getQuestionSourceNumber(question) {
+  if (Number.isInteger(question?.questionNumber) && question.questionNumber > 0) {
+    return question.questionNumber;
+  }
+  const leadingNumber = String(question?.text ?? "").match(/^\s*(\d+)\s*[.)]/);
+  if (leadingNumber) return Number(leadingNumber[1]);
+  return null;
 }
 
 function collectUploadRefs(exam) {
@@ -120,6 +131,7 @@ function toEditorForm(exam) {
       ? exam.questions.map((question) => ({
           ...question,
           id: question.id ?? emptyQuestion(question.section).id,
+          sourceNumber: question.sourceNumber ?? null,
           text: question.text ?? "",
           passage: question.passage ?? "",
           script: question.script ?? "",
@@ -146,11 +158,13 @@ export default function AdminTopikEditor() {
   const { examId } = useParams();
   const navigate = useNavigate();
   const [form, setForm] = useState(createEmptyExam);
+  const formRef = useRef(form);
   const [loadedExamId, setLoadedExamId] = useState(null);
   const [loadErrorState, setLoadErrorState] = useState(null);
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [hasValidated, setHasValidated] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const questionEditorRef = useRef(null);
@@ -171,6 +185,10 @@ export default function AdminTopikEditor() {
       : "";
   const isLoading =
     Boolean(examId) && loadedExamId !== examId && !loadError;
+
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
 
   useEffect(() => {
     if (!examId) return undefined;
@@ -275,6 +293,164 @@ export default function AdminTopikEditor() {
       ),
     }));
     markChanged();
+  }
+
+  function applyScannedQuestion(targetQuestionId, scanned) {
+    if (!targetQuestionId || !scanned || !formRef.current.questions.some((question) => question.id === targetQuestionId)) return;
+    setForm((previous) => ({
+      ...previous,
+      questions: previous.questions.map((question) => question.id === targetQuestionId
+        ? {
+            ...question,
+            section: scanned.section === "listening" ? "listening" : "reading",
+            text: scanned.text ?? "",
+            passage: scanned.passage ?? "",
+            script: scanned.script ?? "",
+            options: Array.isArray(scanned.options)
+              ? [...scanned.options, "", "", "", ""].slice(0, 4)
+              : ["", "", "", ""],
+            category: scanned.category ?? "",
+            sourceNumber: getQuestionSourceNumber(scanned) ?? question.sourceNumber ?? null,
+          }
+        : question),
+    }));
+    markChanged();
+  }
+
+  function applyScannedImage(uploaded) {
+    if (!currentQuestion) return;
+    updateQuestionById(currentQuestion.id, {
+      imageUrl: uploaded.url,
+      imagePublicId: uploaded.publicId,
+    });
+  }
+
+  function importScannedQuestions(questions) {
+    if (!Array.isArray(questions) || questions.length === 0) return;
+    const imported = questions.map((question) => ({
+      ...createEmptyQuestion(question.section === "listening" ? "listening" : "reading"),
+      text: question.text ?? "",
+      passage: question.passage ?? "",
+      script: question.script ?? "",
+      options: Array.isArray(question.options)
+        ? [...question.options, "", "", "", ""].slice(0, 4)
+        : ["", "", "", ""],
+      category: question.category ?? "",
+      sourceNumber: getQuestionSourceNumber(question),
+    }));
+    setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
+    setCurrentQuestionIndex(form.questions.length);
+    markChanged();
+  }
+
+  function applyParsedQuestionValues(items, field, label, targetSection) {
+    if (!Array.isArray(items) || items.length === 0) {
+      setMediaError(`Không tìm thấy ${label} hợp lệ trong PDF.`);
+      return 0;
+    }
+
+    const questionSnapshot = form.questions;
+    const targetQuestions = questionSnapshot.filter((question) => {
+      if (field === "script" && question.section !== "listening") return false;
+      return !targetSection || field === "script" || question.section === targetSection;
+    });
+    if (targetQuestions.length === 0) {
+      setMediaError(field === "script"
+        ? "Không có câu nghe để ghép lời thoại."
+        : "Không có câu hỏi thuộc phần thi đã chọn để ghép đáp án.");
+      return 0;
+    }
+
+    const patchByQuestionId = new Map();
+    const consumedItems = new Set();
+    const ambiguousQuestionIds = new Set();
+    const warnings = [];
+    const sourceNumbers = [...new Set(items
+      .map((item) => item.questionNumber)
+      .filter((number) => Number.isInteger(number) && number > 0))];
+
+    sourceNumbers.forEach((sourceNumber) => {
+      const itemIndexes = items
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.questionNumber === sourceNumber)
+        .map(({ index }) => index);
+      const questionMatches = targetQuestions.filter((question) => question.sourceNumber === sourceNumber);
+
+      if (questionMatches.length > 1 || itemIndexes.length > 1) {
+        questionMatches.forEach((question) => ambiguousQuestionIds.add(question.id));
+        itemIndexes.forEach((index) => consumedItems.add(index));
+        warnings.push(`Số câu gốc ${sourceNumber} bị trùng hoặc không duy nhất; đã bỏ qua để tránh ghi nhầm.`);
+        return;
+      }
+
+      if (questionMatches.length === 1 && itemIndexes.length === 1) {
+        const question = questionMatches[0];
+        const itemIndex = itemIndexes[0];
+        patchByQuestionId.set(question.id, { [field]: items[itemIndex][field] });
+        consumedItems.add(itemIndex);
+      }
+    });
+
+    const unmatchedItemIndexes = items
+      .map((_, index) => index)
+      .filter((index) => !consumedItems.has(index));
+    const unmatchedQuestions = targetQuestions.filter((question) =>
+      !patchByQuestionId.has(question.id) && !ambiguousQuestionIds.has(question.id),
+    );
+    const unnumberedQuestions = unmatchedQuestions.filter((question) =>
+      !Number.isInteger(question.sourceNumber) || question.sourceNumber < 1,
+    );
+
+    const needsFallback =
+      unnumberedQuestions.length > 0 ||
+      patchByQuestionId.size === 0 ||
+      unmatchedItemIndexes.length > 0;
+    if (needsFallback) {
+      const fallbackQuestions = unnumberedQuestions.length > 0
+        ? unnumberedQuestions
+        : unmatchedQuestions;
+      if (unmatchedItemIndexes.length > 0 && fallbackQuestions.length > 0) {
+        const confirmed = window.confirm(
+          `Một số câu chưa có hoặc không khớp “Số câu gốc (PDF)”. Bạn có muốn ghép ${label} còn lại theo thứ tự vị trí không?`,
+        );
+        if (confirmed) {
+          unmatchedItemIndexes.forEach((itemIndex, position) => {
+            const question = fallbackQuestions[position];
+            if (question) patchByQuestionId.set(question.id, { [field]: items[itemIndex][field] });
+          });
+          if (unmatchedItemIndexes.length > fallbackQuestions.length) {
+            warnings.push(`Một số ${label} chưa được ghép. Hãy đặt “Số câu gốc (PDF)” cho các câu còn lại.`);
+          }
+        } else {
+          warnings.push(`Chưa ghép ${label} theo vị trí. Hãy đặt “Số câu gốc (PDF)” cho câu cần ghép.`);
+        }
+      } else {
+        warnings.push(`Có câu chưa được ghép ${label}. Hãy kiểm tra và đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
+      }
+    }
+
+    if (patchByQuestionId.size === 0) {
+      setMediaError(warnings.join(" ") || `Không ghép được ${label}. Hãy đặt “Số câu gốc (PDF)” cho các câu tương ứng.`);
+      return 0;
+    }
+    setForm((previous) => ({
+      ...previous,
+      questions: previous.questions.map((question) => {
+        const patch = patchByQuestionId.get(question.id);
+        return patch ? { ...question, ...patch } : question;
+      }),
+    }));
+    setMediaError(warnings.join(" "));
+    markChanged();
+    return patchByQuestionId.size;
+  }
+
+  function applyScannedAnswers(answers, targetSection) {
+    return applyParsedQuestionValues(answers, "answerIndex", "đáp án", targetSection);
+  }
+
+  function applyScannedScripts(scripts) {
+    return applyParsedQuestionValues(scripts, "script", "lời thoại");
   }
 
   async function handleUpload(kind, file, questionId = null) {
@@ -462,6 +638,12 @@ export default function AdminTopikEditor() {
             ? Number(question.audioEndSec)
             : null,
         category: (question.category ?? "").trim(),
+        sourceNumber:
+          question.sourceNumber === null ||
+          question.sourceNumber === undefined ||
+          String(question.sourceNumber).trim() === ""
+            ? null
+            : Number(question.sourceNumber),
       })),
     };
 
@@ -574,7 +756,14 @@ export default function AdminTopikEditor() {
             </div>
           </div>
 
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setScannerOpen((open) => !open)}
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              {scannerOpen ? "Đóng quét PDF" : "Mở công cụ quét PDF"}
+            </button>
             <button
               type="button"
               onClick={requestLeave}
@@ -638,11 +827,23 @@ export default function AdminTopikEditor() {
           </p>
         )}
 
+        <div className={scannerOpen ? "grid grid-cols-1 items-start gap-6 lg:grid-cols-2" : ""}>
+        {scannerOpen && (
+          <TopikPdfScannerPane
+            currentQuestion={currentQuestion}
+            defaultSection={currentQuestion?.section ?? "reading"}
+            onApplySingleQuestion={applyScannedQuestion}
+            onApplyQuestionImage={applyScannedImage}
+            onImportPageQuestions={importScannedQuestions}
+            onApplyAnswers={applyScannedAnswers}
+            onApplyScripts={applyScannedScripts}
+          />
+        )}
         <form
           id="topik-exam-editor"
           onSubmit={handleSubmit}
           noValidate
-          className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]"
+          className={scannerOpen ? "grid grid-cols-1 items-start gap-5" : "grid grid-cols-1 items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]"}
         >
           <aside className="space-y-4 xl:sticky xl:top-5 xl:max-h-[calc(100vh-2.5rem)] xl:overflow-y-auto">
             <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -931,6 +1132,25 @@ export default function AdminTopikEditor() {
                         </option>
                       ))}
                     </select>
+                  </Field>
+
+                  <Field label="Số câu gốc (PDF)">
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="1"
+                      value={currentQuestion.sourceNumber ?? ""}
+                      onChange={(event) =>
+                        updateQuestion(currentQuestionIndex, {
+                          sourceNumber: event.target.value === ""
+                            ? null
+                            : Number(event.target.value),
+                        })
+                      }
+                      placeholder="Không bắt buộc"
+                      className={`${inputClass} max-w-40`}
+                    />
                   </Field>
 
                   <Field label="Nội dung câu hỏi">
@@ -1232,6 +1452,7 @@ export default function AdminTopikEditor() {
             )}
           </section>
         </form>
+        </div>
         </div>
       </main>
     </div>
