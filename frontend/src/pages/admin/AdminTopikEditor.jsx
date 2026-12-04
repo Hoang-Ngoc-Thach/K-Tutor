@@ -29,6 +29,7 @@ import {
   validateTopikExam,
 } from "../../components/user/topik/topikUtils";
 import AdminSidebar from "../../layout/admin/AdminSidebar";
+import TopikPdfScannerPane from "../../components/admin/TopikPdfScannerPane";
 
 function createEmptyExam() {
   return {
@@ -151,6 +152,7 @@ export default function AdminTopikEditor() {
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [hasValidated, setHasValidated] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const questionEditorRef = useRef(null);
@@ -273,6 +275,67 @@ export default function AdminTopikEditor() {
       questions: previous.questions.map((question) =>
         question.id === questionId ? { ...question, ...changes } : question,
       ),
+    }));
+    markChanged();
+  }
+
+  function applyScannedQuestion(questionData) {
+    if (!questionData || currentQuestionIndex < 0) return;
+    updateQuestion(currentQuestionIndex, {
+      section: questionData.section === "listening" ? "listening" : "reading",
+      text: questionData.text ?? "",
+      passage: questionData.passage ?? "",
+      script: questionData.script ?? "",
+      options: Array.isArray(questionData.options)
+        ? [...questionData.options, "", "", "", ""].slice(0, 4)
+        : ["", "", "", ""],
+      category: questionData.category ?? "",
+    });
+  }
+
+  function applyScannedImage(uploaded) {
+    if (!currentQuestion) return;
+    updateQuestionById(currentQuestion.id, {
+      imageUrl: uploaded.url,
+      imagePublicId: uploaded.publicId,
+    });
+  }
+
+  function importScannedQuestions(questions) {
+    if (!Array.isArray(questions) || questions.length === 0) return;
+    const imported = questions.map((question) => ({
+      ...createEmptyQuestion(question.section === "listening" ? "listening" : "reading"),
+      text: question.text ?? "",
+      passage: question.passage ?? "",
+      script: question.script ?? "",
+      options: Array.isArray(question.options)
+        ? [...question.options, "", "", "", ""].slice(0, 4)
+        : ["", "", "", ""],
+      category: question.category ?? "",
+    }));
+    setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
+    setCurrentQuestionIndex(form.questions.length);
+    markChanged();
+  }
+
+  function applyScannedAnswers(answers) {
+    setForm((previous) => ({
+      ...previous,
+      questions: previous.questions.map((question, index) => {
+        const found = answers.find((answer) => answer.questionNumber === index + 1);
+        return found ? { ...question, answerIndex: found.answerIndex } : question;
+      }),
+    }));
+    markChanged();
+  }
+
+  function applyScannedScripts(scripts) {
+    setForm((previous) => ({
+      ...previous,
+      questions: previous.questions.map((question, index) => {
+        const found = scripts.find((script) => script.questionNumber === index + 1);
+        return found ? { ...question, script: found.script } : question;
+      }),
     }));
     markChanged();
   }
@@ -574,7 +637,14 @@ export default function AdminTopikEditor() {
             </div>
           </div>
 
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setScannerOpen((open) => !open)}
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              {scannerOpen ? "Đóng quét PDF" : "Mở công cụ quét PDF"}
+            </button>
             <button
               type="button"
               onClick={requestLeave}
@@ -638,11 +708,23 @@ export default function AdminTopikEditor() {
           </p>
         )}
 
+        <div className={scannerOpen ? "grid grid-cols-1 items-start gap-6 lg:grid-cols-2" : ""}>
+        {scannerOpen && (
+          <TopikPdfScannerPane
+            currentQuestion={currentQuestion}
+            defaultSection={currentQuestion?.section ?? "reading"}
+            onApplySingleQuestion={applyScannedQuestion}
+            onApplyQuestionImage={applyScannedImage}
+            onImportPageQuestions={importScannedQuestions}
+            onApplyAnswers={applyScannedAnswers}
+            onApplyScripts={applyScannedScripts}
+          />
+        )}
         <form
           id="topik-exam-editor"
           onSubmit={handleSubmit}
           noValidate
-          className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]"
+          className={scannerOpen ? "grid grid-cols-1 items-start gap-5" : "grid grid-cols-1 items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]"}
         >
           <aside className="space-y-4 xl:sticky xl:top-5 xl:max-h-[calc(100vh-2.5rem)] xl:overflow-y-auto">
             <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -1232,6 +1314,7 @@ export default function AdminTopikEditor() {
             )}
           </section>
         </form>
+        </div>
         </div>
       </main>
     </div>

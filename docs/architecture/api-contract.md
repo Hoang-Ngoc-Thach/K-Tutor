@@ -191,6 +191,16 @@ Admin endpoints (`admin` role, others get `403`). Drafts are included and answer
 
 `Question` body: `{ section: reading|listening, text, passage?, script?, options: [4 strings], answerIndex: 0-3, explanation?, imageUrl?, imagePublicId?, audioStartSec?, audioEndSec?, category? }`. `audioStartSec` and `audioEndSec` are non-negative numbers with at most one decimal place and are allowed only for listening questions; when both are present, end must be greater than start. `category` is at most 100 characters. Media URLs must use HTTPS, except HTTP URLs when using the local storage driver in development; public IDs must match the existing storage validation rules for their media kind. `level` is `TOPIK I` or `TOPIK II`; `status` is `draft` or `published` (default `draft`).
 
+Admin PDF scanner endpoints (admin role required):
+
+| Method | Path | Body | Success `data` | Errors |
+| ------ | ---- | ---- | -------------- | ------ |
+| POST | `/ai/topik/ocr-question` | `{ imageBase64, mimeType: image/png\|image/jpeg\|image/webp, mode: single\|page, defaultSection?: reading\|listening }` | `{ questions: [{ section, text, passage, options: [4 strings], category, script }] }` | 400 validation, 401, 403, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
+| POST | `/ai/topik/parse-answers` | `{ text }` (trimmed, 1–100,000 characters) | `{ answers: [{ questionNumber, answerIndex }] }`; answer index is 0–3 | 400 validation, 401, 403, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
+| POST | `/ai/topik/parse-scripts` | `{ text }` (trimmed, 1–100,000 characters) | `{ scripts: [{ questionNumber, script }] }` | 400 validation, 401, 403, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
+
+OCR question options are normalized to four strings. Missing/unusable OCR question content returns `502 AI_SERVICE_FAILED`; unknown section values use `defaultSection` or `reading`. Answer and script entries with invalid question numbers or answer indexes are discarded.
+
 Error codes: `TOPIK_EXAM_NOT_FOUND` (404), `TOPIK_EXAM_TITLE_EXISTS` (409), `TOPIK_LISTENING_SCRIPT_REQUIRED`, `TOPIK_OPTIONS_DUPLICATED`, `TOPIK_INVALID_ANSWER` (400).
 
 ## 8. AI chat with feedback (Proposed)
