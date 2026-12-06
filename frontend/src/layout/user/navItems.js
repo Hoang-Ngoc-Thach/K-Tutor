@@ -5,7 +5,6 @@ import {
   Home,
   LayoutGrid,
   Layers,
-  PenLine,
 } from "lucide-react";
 
 // Nguồn duy nhất cho sidebar và tiêu đề header của khu vực user.
@@ -15,6 +14,5 @@ export const USER_NAV_ITEMS = [
   { to: "/review", label: "Ôn tập từ vựng", icon: CloudRain },
   { to: "/my-flashcards", label: "Flashcard của tôi", icon: Layers },
   { to: "/streak", label: "Ôn tập giữ chuỗi", icon: Flame },
-  { to: "/topik", label: "Luyện đề TOPIK", icon: ClipboardList },
-  { to: "/topik/writing", label: "Luyện viết 53/54", icon: PenLine },
+  { to: "/topik", label: "Luyện thi TOPIK", icon: ClipboardList },
 ];
