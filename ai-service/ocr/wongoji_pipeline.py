@@ -136,7 +136,7 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
 
     if tilt_deg:
         h, w = image.shape[:2]
-        matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), tilt_deg, 1.0)
+        matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), -tilt_deg, 1.0)
         image = cv2.warpAffine(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
 
     source = np.asarray(corners, dtype=np.float32)
@@ -190,25 +190,26 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
                 continue
             x_orig = x_resized * (orig_w / float(resized_w))
             c_hit = int(np.clip(np.searchsorted(X_cols, x_orig, side="right") - 1, 0, 24))
-            if ink_cells[c_hit]:
-                col_tokens[c_hit].append((ch, prob))
+            col_tokens[c_hit].append((ch, prob))
 
         cells = [""] * 25
         row_conf = [None] * 25
+        row_flags = []
         for c in range(25):
-            if not ink_cells[c]:
-                continue
             if col_tokens[c]:
                 best_ch, best_prob = max(col_tokens[c], key=lambda item: item[1])
+                if not ink_cells[c] and best_prob < 0.80:
+                    continue
                 cells[c] = best_ch[:2]
                 row_conf[c] = round(float(best_prob), 4)
                 if best_prob < LOW_CONF_THRESHOLD:
-                    flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
-            else:
-                flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
+                    row_flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
+            elif ink_cells[c]:
+                row_flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
 
         output_rows.append(cells)
         confidences.append(row_conf)
+        flags.append(row_flags)
 
     return {
         "rows": output_rows,

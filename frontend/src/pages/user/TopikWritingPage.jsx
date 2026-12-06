@@ -44,7 +44,7 @@ export default function TopikWritingPage() {
     if (rows.some((row) => row.some((cell) => cell.trim())) && !window.confirm("Ma trận hiện đang có nội dung. Bạn có muốn thay thế bằng kết quả nhận diện OCR không?")) return;
     invalidateGrade();
     setRows(ocr.rows); setOcrRowCount(ocr.rows.length);
-    setFlags((ocr.flags || []).flatMap((list, row) => list.map((item) => ({ ...item, row }))));
+    setFlags((ocr.flags || []).flatMap((item, row) => Array.isArray(item) ? item.map((flag) => ({ ...flag, row })) : [item]));
     setAlignWarning(ocr.alignWarning);
   };
   const submit = async () => {
