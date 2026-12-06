@@ -15,7 +15,7 @@ export default function TopikWritingPage() {
   const [questionNumber, setQuestionNumber] = useState(53);
   const [promptText, setPromptText] = useState(PROMPTS[53]);
   const [mode, setMode] = useState("direct");
-  const [rowCount, setRowCount] = useState(12);
+  const [ocrRowCount, setOcrRowCount] = useState(12);
   const [rows, setRows] = useState(blankRows(12));
   const [flags, setFlags] = useState([]);
   const [alignWarning, setAlignWarning] = useState(false);
@@ -28,19 +28,12 @@ export default function TopikWritingPage() {
   const invalidateGrade = () => { gradeRequestIdRef.current += 1; setBusy(false); setResult(null); setError(""); };
   const editQuestion = (value) => { invalidateGrade(); setQuestionNumber(value); setPromptText(PROMPTS[value]); };
   const editPrompt = (value) => { invalidateGrade(); setPromptText(value); };
-  const editRows = (value) => { invalidateGrade(); setRows(value); setRowCount(value.length); setFlags([]); };
-  const changeRowCount = (nextCount) => {
-    if (nextCount < rows.length && rows.slice(nextCount).some((row) => row.some((cell) => cell.trim()))) {
-      if (!window.confirm("Các dòng cuối có nội dung. Bạn có chắc muốn xóa chúng không?")) return;
-    }
-    setRowCount(nextCount);
-    setRows((current) => nextCount > current.length ? [...current, ...blankRows(nextCount - current.length)] : current.slice(0, nextCount));
-    invalidateGrade(); setFlags([]);
-  };
+  const editRows = (value) => { invalidateGrade(); setRows(value); setFlags([]); };
+  const changeRowCount = (nextCount) => setOcrRowCount(nextCount);
   const receiveOcr = (ocr) => {
     if (rows.some((row) => row.some((cell) => cell.trim())) && !window.confirm("Ma trận hiện đang có nội dung. Bạn có muốn thay thế bằng kết quả nhận diện OCR không?")) return;
     invalidateGrade();
-    setRows(ocr.rows); setRowCount(ocr.rows.length);
+    setRows(ocr.rows); setOcrRowCount(ocr.rows.length);
     setFlags((ocr.flags || []).flatMap((list, row) => list.map((item) => ({ ...item, row }))));
     setAlignWarning(ocr.alignWarning);
   };
@@ -64,7 +57,7 @@ export default function TopikWritingPage() {
     <header><p className="text-sm font-semibold text-emerald-700">TOPIK II · 쓰기</p><h1 className="mt-1 text-3xl font-bold text-gray-900">Luyện viết câu 53/54</h1><p className="mt-2 text-sm text-gray-600">Viết trực tiếp trên ô vuông hoặc tải ảnh bài viết tay để nhận diện và chỉnh sửa.</p></header>
     <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-[180px_1fr]"><label className="text-sm font-medium">Câu hỏi<select value={questionNumber} onChange={(event) => editQuestion(Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-3"><option value={53}>Câu 53 · 30 điểm</option><option value={54}>Câu 54 · 50 điểm</option></select></label><label className="text-sm font-medium">Đề bài (có thể chỉnh sửa)<textarea value={promptText} onChange={(event) => editPrompt(event.target.value)} maxLength={3000} rows={3} className="mt-2 block w-full rounded-xl border p-3 font-normal" /></label></section>
     <div className="flex gap-2"><button onClick={() => { setOcrBusy(false); setMode("direct"); }} className={`rounded-xl px-4 py-2 text-sm ${mode === "direct" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Nhập ô vuông 원고지</button><button onClick={() => setMode("photo")} className={`rounded-xl px-4 py-2 text-sm ${mode === "photo" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Tải ảnh viết tay</button></div>
-    {mode === "photo" && <WonGoJiImageUploader rows={rowCount} onRowsCountChange={changeRowCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
+    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={changeRowCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
     {alignWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Khung ô vuông chưa được căn chỉnh rõ. Vui lòng kiểm tra và sửa nội dung nhận diện.</p>}
     <WonGoJiMatrix rows={rows} onChange={editRows} flags={flags} disabled={ocrBusy || busy} />
     {error && <p className="text-sm text-red-600">{error}</p>}<button onClick={submit} disabled={busy || ocrBusy} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang chấm bài..." : "Nộp bài chấm điểm AI"}</button>
