@@ -1,69 +1,220 @@
 import os
+
 os.environ.setdefault("PYTHONUTF8", "1")
 import sys
+
 sys.modules["torch"] = None
 
 import time
+from pathlib import Path
+
 import cv2
 import numpy as np
-from pathlib import Path
+import yaml
+
 from align2 import _norm, align
 
-MODEL_DIR = Path(os.getenv("MODEL_DIR", ""))
-PADDLEOCR_DIR = Path(os.getenv("PADDLEOCR_DIR", ""))
-MODEL_FILES = [MODEL_DIR / "model_v2_config.yml", MODEL_DIR / "model_v2_best_accuracy.pdparams", PADDLEOCR_DIR / "ppocrv5_korean_dict.txt"]
-model_loaded = all(path.is_file() for path in MODEL_FILES)
-ocr_engine = None
-if model_loaded:
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+except Exception:
+    pass
+
+MODEL_DIR = Path(os.getenv("MODEL_DIR", "")) if os.getenv("MODEL_DIR") else None
+PADDLEOCR_DIR = (
+    Path(os.getenv("PADDLEOCR_DIR", "")) if os.getenv("PADDLEOCR_DIR") else None
+)
+
+INK_THRESHOLD = 0.07
+LOW_CONF_THRESHOLD = 0.70
+
+model_loaded = False
+_ocr_model = None
+_characters = None
+
+
+def _init_model():
+    global model_loaded, _ocr_model, _characters
+    if not MODEL_DIR or not PADDLEOCR_DIR:
+        return
+    cfg_path = MODEL_DIR / "model_v2_config.yml"
+    weights_path = MODEL_DIR / "model_v2_best_accuracy.pdparams"
+    dict_path = MODEL_DIR / "ppocrv5_korean_dict.txt"
+    if not dict_path.is_file():
+        dict_path = PADDLEOCR_DIR / "ppocr" / "utils" / "dict" / "ppocrv5_korean_dict.txt"
+    if not (cfg_path.is_file() and weights_path.is_file() and dict_path.is_file() and PADDLEOCR_DIR.is_dir()):
+        return
+
     try:
-        from paddleocr import PaddleOCR
-        ocr_engine = PaddleOCR(use_angle_cls=False, lang="korean", rec_model_dir=str(MODEL_DIR), rec_char_dict_path=str(MODEL_FILES[2]), use_gpu=False, show_log=False)
+        if str(PADDLEOCR_DIR) not in sys.path:
+            sys.path.insert(0, str(PADDLEOCR_DIR))
+        import paddle
+        from ppocr.modeling.architectures import build_model
+        from ppocr.postprocess import build_post_process
+
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = yaml.safe_load(f)
+        cfg["Global"]["use_gpu"] = False
+        cfg["Global"]["character_dict_path"] = str(dict_path)
+        post = build_post_process(cfg["PostProcess"], cfg["Global"])
+        chars = post.character
+        char_num = len(chars)
+        cfg["Architecture"]["Head"]["out_channels_list"] = {
+            "CTCLabelDecode": char_num,
+            "SARLabelDecode": char_num + 2,
+            "NRTRLabelDecode": char_num + 3,
+        }
+        model = build_model(cfg["Architecture"])
+        state_dict = paddle.load(str(weights_path))
+        model.set_state_dict(state_dict)
+        model.eval()
+        _ocr_model = model
+        _characters = chars
+        model_loaded = True
     except Exception:
         model_loaded = False
+        _ocr_model = None
+        _characters = None
+
+
+_init_model()
+
+
+def _preprocess_row(img_bgr, img_h=48, img_w=960):
+    h, w = img_bgr.shape[:2]
+    ratio = w / float(max(1, h))
+    resized_w = min(img_w, max(1, int(np.ceil(img_h * ratio))))
+    resized = cv2.resize(img_bgr, (resized_w, img_h))
+    resized = resized.astype("float32").transpose((2, 0, 1)) / 255.0
+    resized = (resized - 0.5) / 0.5
+    padded = np.zeros((3, img_h, img_w), dtype=np.float32)
+    padded[:, :, :resized_w] = resized
+    return padded, resized_w
+
+
+def _ctc_decode_with_steps(probs, characters):
+    preds_idx = probs.argmax(axis=1)
+    preds_prob = probs.max(axis=1)
+    t_len = len(preds_idx)
+    tokens = []
+    i = 0
+    while i < t_len:
+        idx = int(preds_idx[i])
+        if idx == 0:
+            i += 1
+            continue
+        j = i + 1
+        while j < t_len and int(preds_idx[j]) == idx:
+            j += 1
+        ch = characters[idx]
+        prob = float(preds_prob[i:j].max())
+        t_mid = 0.5 * (i + (j - 1))
+        tokens.append((ch, prob, t_mid))
+        i = j
+    return tokens
 
 
 def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0.0):
-    if not model_loaded or ocr_engine is None:
+    if not model_loaded or _ocr_model is None or _characters is None:
         raise RuntimeError("OCR_MODEL_UNAVAILABLE")
+
+    import paddle
+
     started = time.time()
     image = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError("INVALID_IMAGE")
+
     if rotation_deg in (90, 180, 270):
-        image = cv2.rotate(image, {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}[rotation_deg])
-    h, w = image.shape[:2]
-    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), tilt_deg, 1)
-    image = cv2.warpAffine(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        rotate_map = {
+            90: cv2.ROTATE_90_CLOCKWISE,
+            180: cv2.ROTATE_180,
+            270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+        }
+        image = cv2.rotate(image, rotate_map[rotation_deg])
+
+    if tilt_deg:
+        h, w = image.shape[:2]
+        matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), tilt_deg, 1.0)
+        image = cv2.warpAffine(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
+
     source = np.asarray(corners, dtype=np.float32)
-    target = np.asarray([[0, 0], [1200, 0], [1200, rows * 88], [0, rows * 88]], dtype=np.float32)
-    warped = cv2.warpPerspective(image, cv2.getPerspectiveTransform(source, target), (1200, rows * 88), borderMode=cv2.BORDER_REPLICATE)
-    flat = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY)
-    T, H, X, info = align(flat, rows, 25)
+    target_w, target_h = 25 * 48, rows * 88
+    target = np.asarray([[0, 0], [target_w, 0], [target_w, target_h], [0, target_h]], dtype=np.float32)
+    warped = cv2.warpPerspective(
+        image,
+        cv2.getPerspectiveTransform(source, target),
+        (target_w, target_h),
+        borderMode=cv2.BORDER_REPLICATE,
+    )
+
+    T_rows, H_row, X_cols, info = align(warped, rows, 25)
+    gray = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    ink_map = _norm(gray)
+
+    pad = 60
+    my = 10
+    padded_flat = cv2.copyMakeBorder(warped, pad, pad, 0, 0, cv2.BORDER_REPLICATE)
+
     output_rows, confidences, flags = [], [], []
     for r in range(rows):
-        y0, y1 = max(0, round(T[r]) - 10), min(flat.shape[0], round(T[r] + H[r]) + 10)
-        strip = flat[y0:y1]
-        cells, row_conf, row_flags = [""] * 25, [None] * 25, []
-        resized = cv2.resize(strip, (960, 48))
-        recognized = ocr_engine.ocr(resized, cls=False) if ocr_engine else []
-        for entry in (recognized[0] if recognized and recognized[0] else []):
-            box, (text, probability) = entry
-            midpoint = (float(box[0][0]) + float(box[1][0]) + float(box[2][0]) + float(box[3][0])) / 4
-            original_x = midpoint * (strip.shape[1] / 960)
-            column = min(24, max(0, int(original_x / (flat.shape[1] / 25))))
-            if row_conf[column] is None or probability > row_conf[column]:
-                cells[column] = text[:2]
-                row_conf[column] = float(probability)
+        y0 = int(round(float(T_rows[r]))) - my
+        y1 = int(round(float(T_rows[r] + H_row))) + my
+        strip = padded_flat[y0 + pad : y1 + pad]
+        orig_w = strip.shape[1]
+
+        inp, resized_w = _preprocess_row(strip)
+        with paddle.no_grad():
+            logits = _ocr_model(paddle.to_tensor(inp[None, ...]))
+            probs = paddle.nn.functional.softmax(logits, axis=-1).numpy()[0]
+
+        t_steps = probs.shape[0]
+        tokens = _ctc_decode_with_steps(probs, _characters)
+
+        ink_cells = []
         for c in range(25):
-            x0, x1 = round(c * 48) + 5, min(flat.shape[1], round((c + 1) * 48) - 5)
-            patch = strip[:, x0:x1]
-            inked = patch.size and (_norm(patch) > 0).mean() >= 0.07
-            probability = row_conf[c]
-            if inked and probability is None:
-                row_flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
-            elif probability is not None and probability < 0.70:
-                row_flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
+            cx0 = max(0, int(round(X_cols[c])) + 5)
+            cx1 = min(ink_map.shape[1], int(round(X_cols[c + 1])) - 5)
+            cy0 = max(0, int(round(T_rows[r])) + 5)
+            cy1 = min(ink_map.shape[0], int(round(T_rows[r] + H_row)) - 5)
+            patch = ink_map[cy0:cy1, cx0:cx1]
+            ink_cells.append(bool(patch.size and (patch > 15).mean() >= INK_THRESHOLD))
+
+        col_tokens = [[] for _ in range(25)]
+        for ch, prob, t_mid in tokens:
+            if ch == " ":
+                continue
+            x_resized = ((t_mid + 0.5) / t_steps) * 960.0
+            if x_resized > resized_w:
+                continue
+            x_orig = x_resized * (orig_w / float(resized_w))
+            c_hit = int(np.clip(np.searchsorted(X_cols, x_orig, side="right") - 1, 0, 24))
+            if ink_cells[c_hit]:
+                col_tokens[c_hit].append((ch, prob))
+
+        cells = [""] * 25
+        row_conf = [None] * 25
+        for c in range(25):
+            if not ink_cells[c]:
+                continue
+            if col_tokens[c]:
+                best_ch, best_prob = max(col_tokens[c], key=lambda item: item[1])
+                cells[c] = best_ch[:2]
+                row_conf[c] = round(float(best_prob), 4)
+                if best_prob < LOW_CONF_THRESHOLD:
+                    flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
+            else:
+                flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
+
         output_rows.append(cells)
         confidences.append(row_conf)
-        flags.append([flag for flag in row_flags if flag])
-    return {"rows": output_rows, "confidences": confidences, "flags": flags, "alignScore": float(info.get("score", 0)), "alignWarning": abs(info["sy"]) < 3 or info["sx"] < 3, "elapsedMs": round((time.time() - started) * 1000)}
+
+    return {
+        "rows": output_rows,
+        "confidences": confidences,
+        "flags": flags,
+        "alignScore": {"sy": float(info["sy"]), "sx": float(info["sx"])},
+        "alignWarning": bool(abs(info["sy"]) < 3 or info["sx"] < 3),
+        "elapsedMs": round((time.time() - started) * 1000),
+    }
