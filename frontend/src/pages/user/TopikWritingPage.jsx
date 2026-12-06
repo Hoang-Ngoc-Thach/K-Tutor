@@ -6,7 +6,7 @@ import { gradeWritingRequest } from "../../api/ai";
 const PROMPTS = { 53: "다음 그래프를 보고 200~300자로 글을 쓰십시오. (단, 제목은 쓰지 마십시오.)", 54: "현대 사회에서 개인의 행복을 위해 필요한 조건은 무엇인지 자신의 생각을 쓰십시오." };
 const blankRows = (count) => Array.from({ length: count }, () => Array(25).fill(""));
 const toAnswerText = (matrix) => matrix.map((row) => {
-  const indented = row[0] === " ";
+  const indented = row[0]?.startsWith(" ");
   const line = row.join("").replace(/\s+/g, " ").trim();
   return line ? `${indented ? "  " : ""}${line}` : "";
 }).filter(Boolean).join("\n");
@@ -38,6 +38,7 @@ export default function TopikWritingPage() {
     invalidateGrade(); setFlags([]);
   };
   const receiveOcr = (ocr) => {
+    if (rows.some((row) => row.some((cell) => cell.trim())) && !window.confirm("Ma trận hiện đang có nội dung. Bạn có muốn thay thế bằng kết quả nhận diện OCR không?")) return;
     invalidateGrade();
     setRows(ocr.rows); setRowCount(ocr.rows.length);
     setFlags((ocr.flags || []).flatMap((list, row) => list.map((item) => ({ ...item, row }))));

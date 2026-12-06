@@ -4,13 +4,13 @@ export default function WonGoJiMatrix({ rows, onChange, flags = [], disabled = f
   const [hint, setHint] = useState("");
   const count = rows.reduce((sum, row) => sum + row.filter(Boolean).join("").trim().length, 0);
   const submission = useMemo(() => rows.map((row) => {
-    const indented = row[0] === " ";
+    const indented = row[0]?.startsWith(" ");
     const line = row.join("").replace(/\s+/g, " ").trim();
     return line ? `${indented ? "  " : ""}${line}` : "";
   }).filter(Boolean).join("\n"), [rows]);
   const update = (r, c, value) => {
     setHint("");
-    onChange(rows.map((row, rowIndex) => rowIndex === r ? row.map((cell, colIndex) => colIndex === c ? (c === 0 && cell !== " " && /^\s/.test(value) ? "" : value.slice(0, 2)) : cell) : row));
+    onChange(rows.map((row, rowIndex) => rowIndex === r ? row.map((cell, colIndex) => colIndex === c ? (c === 0 && !cell.startsWith(" ") && /^\s/.test(value) ? value.trimStart().slice(0, 2) : value.slice(0, 2)) : cell) : row));
   };
   const indent = (r) => {
     const row = rows[r];
