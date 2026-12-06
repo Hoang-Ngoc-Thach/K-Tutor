@@ -16,5 +16,5 @@ export const USER_NAV_ITEMS = [
   { to: "/my-flashcards", label: "Flashcard của tôi", icon: Layers },
   { to: "/streak", label: "Ôn tập giữ chuỗi", icon: Flame },
   { to: "/topik", label: "Luyện đề TOPIK", icon: ClipboardList },
-  { to: "/topik/writing", label: "Luyá»‡n viáº¿t 53/54", icon: PenLine },
+  { to: "/topik/writing", label: "Luyện viết 53/54", icon: PenLine },
 ];

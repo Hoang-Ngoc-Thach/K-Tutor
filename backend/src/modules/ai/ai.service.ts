@@ -118,8 +118,14 @@ export class AiService {
     const question53 = dto.questionNumber === 53;
     const maxScore = question53 ? 30 : 50;
     const generated = await this.geminiService.generateJsonWithParts([{ text: `Grade this TOPIK II Writing question ${dto.questionNumber}. Prompt: ${dto.promptText}\nCandidate answer: ${dto.answerText}\nUse the official style rubric. ${question53 ? 'Question 53 (30 points): content 7, task fulfillment 7, language use 16.' : 'Question 54 (50 points): content 12, task fulfillment 12, language use 26.'} Return JSON only: {"score":number,"criteria":[{"name":string,"score":number,"maxScore":number,"commentVi":string}],"corrections":[{"original":string,"corrected":string,"explanationVi":string}],"modelEssay":string,"overallFeedbackVi":string}. Vietnamese comments, Korean correction and essay. Keep total score between 0 and ${maxScore}.` }]);
-    if (!Array.isArray(generated.criteria) || typeof generated.modelEssay !== 'string') throw new BadGatewayException('AI_SERVICE_FAILED');
-    return { score: Math.max(0, Math.min(maxScore, Number(generated.score) || 0)), maxScore, criteria: generated.criteria, corrections: Array.isArray(generated.corrections) ? generated.corrections : [], modelEssay: generated.modelEssay, overallFeedbackVi: String(generated.overallFeedbackVi ?? '') };
+    if (
+      !Array.isArray(generated.criteria) ||
+      !generated.criteria.every((item: any) => item && typeof item === 'object' && typeof item.name === 'string' && typeof item.score === 'number' && Number.isFinite(item.score) && typeof item.maxScore === 'number' && Number.isFinite(item.maxScore) && typeof item.commentVi === 'string') ||
+      !Array.isArray(generated.corrections) ||
+      !generated.corrections.every((item: any) => item && typeof item === 'object' && typeof item.original === 'string' && typeof item.corrected === 'string' && typeof item.explanationVi === 'string') ||
+      typeof generated.modelEssay !== 'string'
+    ) throw new BadGatewayException('AI_SERVICE_FAILED');
+    return { score: Math.max(0, Math.min(maxScore, Number(generated.score) || 0)), maxScore, criteria: generated.criteria, corrections: generated.corrections, modelEssay: generated.modelEssay, overallFeedbackVi: String(generated.overallFeedbackVi ?? '') };
   }
 
   async ocrWriting(dto: OcrWritingDto, file: Express.Multer.File) {

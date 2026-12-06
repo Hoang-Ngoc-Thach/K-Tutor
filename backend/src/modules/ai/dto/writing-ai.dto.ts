@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsString, Max, MaxLength, Min } from 'class-validator';
 
@@ -7,11 +8,13 @@ export class GradeWritingDto {
   questionNumber: 53 | 54;
 
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsNotEmpty()
   @MaxLength(3000)
   promptText: string;
 
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsNotEmpty()
   @MaxLength(3000)
   answerText: string;
@@ -25,11 +28,15 @@ export class OcrWritingDto {
   rows: number;
 
   @Transform(({ value }) => {
-    const points = typeof value === 'string' ? JSON.parse(value) : value;
-    if (!Array.isArray(points) || points.length !== 4 || points.some((point) => !Array.isArray(point) || point.length !== 2 || point.some((coordinate) => typeof coordinate !== 'number' || !Number.isFinite(coordinate)))) {
-      throw new Error('INVALID_CORNERS');
+    try {
+      const points = typeof value === 'string' ? JSON.parse(value) : value;
+      if (!Array.isArray(points) || points.length !== 4 || points.some((point) => !Array.isArray(point) || point.length !== 2 || point.some((coordinate) => typeof coordinate !== 'number' || !Number.isFinite(coordinate)))) {
+        throw new Error('INVALID_CORNERS');
+      }
+      return points;
+    } catch {
+      throw new BadRequestException('INVALID_CORNERS');
     }
-    return points;
   })
   @IsArray()
   @ArrayMinSize(4)
