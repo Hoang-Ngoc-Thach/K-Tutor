@@ -12,6 +12,7 @@ import TopikListPage from "./pages/user/TopikListPage";
 import TopikExamPage from "./pages/user/TopikExamPage";
 import PersonalFlashcardsPage from "./pages/user/PersonalFlashcardsPage";
 import PersonalDeckPage from "./pages/user/PersonalDeckPage";
+import TopikWritingPage from "./pages/user/TopikWritingPage";
 import AuthProvider from "./context/AuthProvider";
 import UserLayout from "./layout/user/UserLayout";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -87,6 +88,7 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="/topik/writing" element={<ProtectedRoute><TopikWritingPage /></ProtectedRoute>} />
             <Route
               path="/topik/:examId"
               element={

@@ -257,3 +257,12 @@ Implementation status: Implemented and verified via backend unit tests and Playw
 4. TTS returns base64 JSON instead of a binary stream.
 5. Sections 7 and 8 stay Proposed until the PRD is revised.
 6. A locked user is blocked at login and rejected with `403` on later requests.
+
+## 12. TOPIK II writing
+
+| Method | Path | Body | Success `data` | Errors |
+| --- | --- | --- | --- | --- |
+| POST | `/ai/topik/ocr-writing` | Authenticated multipart: `image` (JPEG/PNG/WebP, max 10 MB), `corners` (JSON array of four `[x,y]` points), `rows` (1–40), `rotationDeg` (0/90/180/270), `tiltDeg` (-15..15) | `{ rows, confidences, flags, alignWarning, elapsedMs }` | 400 validation / `FILE_REQUIRED` / `UNSUPPORTED_FILE_TYPE`; 401; 503 `AI_OCR_UNAVAILABLE` |
+| POST | `/ai/topik/grade-writing` | `{ questionNumber: 53 \| 54, promptText, answerText }` (non-empty strings, up to 3000 characters) | `{ score, maxScore, criteria: [{ name, score, maxScore, commentVi }], corrections: [{ original, corrected, explanationVi }], modelEssay, overallFeedbackVi }` | 400 validation; 401; 502 `AI_SERVICE_FAILED`; 503 `AI_NOT_CONFIGURED` |
+
+Writing OCR is served by the separate FastAPI service at `AI_SERVICE_URL` (default `http://localhost:8001`). The grading endpoint uses the configured Gemini model. Both endpoints require a logged-in user.

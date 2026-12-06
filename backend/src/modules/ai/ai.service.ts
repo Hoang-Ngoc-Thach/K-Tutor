@@ -1,9 +1,10 @@
-import { BadGatewayException, Injectable } from '@nestjs/common';
+import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TranslationCache } from './entities/translation-cache.entity';
 import { GeminiService } from './gemini.service';
 import { OcrTopikQuestionDto } from './dto/ocr-topik-question.dto';
+import { GradeWritingDto, OcrWritingDto } from './dto/writing-ai.dto';
 
 @Injectable()
 export class AiService {
@@ -111,6 +112,32 @@ export class AiService {
         }))
         .filter((item) => Number.isInteger(item.questionNumber) && item.questionNumber >= 1 && item.script),
     };
+  }
+
+  async gradeWriting(dto: GradeWritingDto) {
+    const question53 = dto.questionNumber === 53;
+    const maxScore = question53 ? 30 : 50;
+    const generated = await this.geminiService.generateJsonWithParts([{ text: `Grade this TOPIK II Writing question ${dto.questionNumber}. Prompt: ${dto.promptText}\nCandidate answer: ${dto.answerText}\nUse the official style rubric. ${question53 ? 'Question 53 (30 points): content 7, task fulfillment 7, language use 16.' : 'Question 54 (50 points): content 12, task fulfillment 12, language use 26.'} Return JSON only: {"score":number,"criteria":[{"name":string,"score":number,"maxScore":number,"commentVi":string}],"corrections":[{"original":string,"corrected":string,"explanationVi":string}],"modelEssay":string,"overallFeedbackVi":string}. Vietnamese comments, Korean correction and essay. Keep total score between 0 and ${maxScore}.` }]);
+    if (!Array.isArray(generated.criteria) || typeof generated.modelEssay !== 'string') throw new BadGatewayException('AI_SERVICE_FAILED');
+    return { score: Math.max(0, Math.min(maxScore, Number(generated.score) || 0)), maxScore, criteria: generated.criteria, corrections: Array.isArray(generated.corrections) ? generated.corrections : [], modelEssay: generated.modelEssay, overallFeedbackVi: String(generated.overallFeedbackVi ?? '') };
+  }
+
+  async ocrWriting(dto: OcrWritingDto, file: Express.Multer.File) {
+    const serviceUrl = process.env.AI_SERVICE_URL || 'http://localhost:8001';
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);
+    form.append('corners', JSON.stringify(dto.corners));
+    form.append('rows', String(dto.rows));
+    form.append('rotationDeg', String(dto.rotationDeg));
+    form.append('tiltDeg', String(dto.tiltDeg));
+    try {
+      const response = await fetch(`${serviceUrl}/ocr/wongoji`, { method: 'POST', body: form, signal: AbortSignal.timeout(120000) });
+      if (!response.ok) throw new Error('OCR request failed');
+      const result = await response.json();
+      return { rows: result.rows, confidences: result.confidences, flags: result.flags, alignWarning: result.alignWarning, elapsedMs: result.elapsedMs };
+    } catch {
+      throw new ServiceUnavailableException('AI_OCR_UNAVAILABLE');
+    }
   }
 
   private toFiniteNumber(value: unknown): number {

@@ -1,4 +1,5 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ResponseMessage } from '../../decorator/customize';
 import { JwtAuthGuard } from '../auth/guard/jwt-auth.guard';
 import { RolesGuard } from '../auth/guard/roles.guard';
@@ -8,6 +9,7 @@ import { AiService } from './ai.service';
 import { TranslateTextDto } from './dto/translate-text.dto';
 import { OcrTopikQuestionDto } from './dto/ocr-topik-question.dto';
 import { ParseTopikTextDto } from './dto/parse-topik-text.dto';
+import { GradeWritingDto, OcrWritingDto } from './dto/writing-ai.dto';
 
 @Controller('ai')
 @UseGuards(JwtAuthGuard)
@@ -42,5 +44,20 @@ export class AiController {
   @ResponseMessage('Parse TOPIK scripts successfully')
   parseTopikScripts(@Body() dto: ParseTopikTextDto) {
     return this.aiService.parseTopikScripts(dto.text);
+  }
+
+  @Post('topik/grade-writing')
+  @ResponseMessage('Grade TOPIK writing successfully')
+  gradeWriting(@Body() dto: GradeWritingDto) {
+    return this.aiService.gradeWriting(dto);
+  }
+
+  @Post('topik/ocr-writing')
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @ResponseMessage('Recognize handwritten TOPIK writing successfully')
+  ocrWriting(@UploadedFile() file: Express.Multer.File, @Body() dto: OcrWritingDto) {
+    if (!file) throw new BadRequestException('FILE_REQUIRED');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) throw new BadRequestException('UNSUPPORTED_FILE_TYPE');
+    return this.aiService.ocrWriting(dto, file);
   }
 }

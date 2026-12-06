@@ -16,6 +16,14 @@ export function parseTopikScriptsRequest(text) {
   return apiFetch("/ai/topik/parse-scripts", { method: "POST", body: { text } });
 }
 
+export function ocrWritingRequest(formData) {
+  return apiFetch("/ai/topik/ocr-writing", { method: "POST", body: formData });
+}
+
+export function gradeWritingRequest(body) {
+  return apiFetch("/ai/topik/grade-writing", { method: "POST", body });
+}
+
 export function getAiErrorMessage(error) {
   if (!(error instanceof ApiError)) return "Không thể xử lý yêu cầu AI lúc này. Vui lòng thử lại.";
   if (error.status === 0) return "Không thể kết nối tới máy chủ. Vui lòng thử lại sau.";
