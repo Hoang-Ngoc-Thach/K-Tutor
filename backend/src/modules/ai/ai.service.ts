@@ -134,6 +134,7 @@ export class AiService {
     form.append('image', new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);
     form.append('corners', JSON.stringify(dto.corners));
     form.append('rows', String(dto.rows));
+    form.append('cols', String(dto.cols ?? 25));
     form.append('rotationDeg', String(dto.rotationDeg));
     form.append('tiltDeg', String(dto.tiltDeg));
     try {

@@ -16,6 +16,7 @@ export default function TopikWritingPage() {
   const [promptText, setPromptText] = useState(PROMPTS[53]);
   const [mode, setMode] = useState("direct");
   const [ocrRowCount, setOcrRowCount] = useState(12);
+  const [ocrColCount, setOcrColCount] = useState(25);
   const [rows, setRows] = useState(blankRows(12));
   const [flags, setFlags] = useState([]);
   const [alignWarning, setAlignWarning] = useState(false);
@@ -67,7 +68,7 @@ export default function TopikWritingPage() {
     <header><p className="text-sm font-semibold text-emerald-700">TOPIK II · 쓰기</p><h1 className="mt-1 text-3xl font-bold text-gray-900">Luyện viết câu 53/54</h1><p className="mt-2 text-sm text-gray-600">Viết trực tiếp trên ô vuông hoặc tải ảnh bài viết tay để nhận diện và chỉnh sửa.</p></header>
     <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-[180px_1fr]"><label className="text-sm font-medium">Câu hỏi<select value={questionNumber} onChange={(event) => editQuestion(Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-3"><option value={53}>Câu 53 · 30 điểm</option><option value={54}>Câu 54 · 50 điểm</option></select></label><label className="text-sm font-medium">Đề bài (có thể chỉnh sửa)<textarea value={promptText} onChange={(event) => editPrompt(event.target.value)} maxLength={3000} rows={3} className="mt-2 block w-full rounded-xl border p-3 font-normal" /></label></section>
     <div className="flex gap-2"><button onClick={() => { setOcrBusy(false); setMode("direct"); }} className={`rounded-xl px-4 py-2 text-sm ${mode === "direct" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Nhập ô vuông 원고지</button><button onClick={() => setMode("photo")} className={`rounded-xl px-4 py-2 text-sm ${mode === "photo" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Tải ảnh viết tay</button></div>
-    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={setOcrRowCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
+    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={setOcrRowCount} cols={ocrColCount} onColsCountChange={setOcrColCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
     {alignWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Khung ô vuông chưa được căn chỉnh rõ. Vui lòng kiểm tra và sửa nội dung nhận diện.</p>}
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
       <label htmlFor="draft-row-count" className="text-sm font-medium text-gray-700">Số dòng bài viết: {rows.length}</label>

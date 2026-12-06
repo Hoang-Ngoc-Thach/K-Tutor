@@ -115,7 +115,7 @@ def _ctc_decode_with_steps(probs, characters):
     return tokens
 
 
-def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0.0):
+def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, tilt_deg=0.0):
     if not model_loaded or _ocr_model is None or _characters is None:
         raise RuntimeError("OCR_MODEL_UNAVAILABLE")
 
@@ -140,7 +140,7 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
         image = cv2.warpAffine(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
 
     source = np.asarray(corners, dtype=np.float32)
-    target_w, target_h = 25 * 48, rows * 88
+    target_w, target_h = cols * 48, rows * 88
     target = np.asarray([[0, 0], [target_w, 0], [target_w, target_h], [0, target_h]], dtype=np.float32)
     warped = cv2.warpPerspective(
         image,
@@ -149,7 +149,7 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
         borderMode=cv2.BORDER_REPLICATE,
     )
 
-    T_rows, H_row, X_cols, info = align(warped, rows, 25)
+    T_rows, H_row, X_cols, info = align(warped, rows, cols)
     gray = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY).astype(np.float32)
     ink_map = _norm(gray)
 
@@ -173,7 +173,7 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
         tokens = _ctc_decode_with_steps(probs, _characters)
 
         ink_cells = []
-        for c in range(25):
+        for c in range(cols):
             cx0 = max(0, int(round(X_cols[c])) + 5)
             cx1 = min(ink_map.shape[1], int(round(X_cols[c + 1])) - 5)
             cy0 = max(0, int(round(T_rows[r])) + 5)
@@ -181,7 +181,7 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
             patch = ink_map[cy0:cy1, cx0:cx1]
             ink_cells.append(bool(patch.size and (patch > 15).mean() >= INK_THRESHOLD))
 
-        col_tokens = [[] for _ in range(25)]
+        col_tokens = [[] for _ in range(cols)]
         for ch, prob, t_mid in tokens:
             if ch == " ":
                 continue
@@ -189,13 +189,13 @@ def process_wongoji_image(image_bytes, corners, rows, rotation_deg=0, tilt_deg=0
             if x_resized > resized_w:
                 continue
             x_orig = x_resized * (orig_w / float(resized_w))
-            c_hit = int(np.clip(np.searchsorted(X_cols, x_orig, side="right") - 1, 0, 24))
+            c_hit = int(np.clip(np.searchsorted(X_cols, x_orig, side="right") - 1, 0, cols - 1))
             col_tokens[c_hit].append((ch, prob))
 
-        cells = [""] * 25
-        row_conf = [None] * 25
+        cells = [""] * cols
+        row_conf = [None] * cols
         row_flags = []
-        for c in range(25):
+        for c in range(cols):
             if col_tokens[c]:
                 best_ch, best_prob = max(col_tokens[c], key=lambda item: item[1])
                 if not ink_cells[c] and best_prob < 0.80:
