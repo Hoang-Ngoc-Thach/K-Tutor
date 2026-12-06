@@ -4,7 +4,7 @@ import WonGoJiMatrix from "../../components/user/topik/WonGoJiMatrix";
 import { gradeWritingRequest } from "../../api/ai";
 
 const PROMPTS = { 53: "다음 그래프를 보고 200~300자로 글을 쓰십시오. (단, 제목은 쓰지 마십시오.)", 54: "현대 사회에서 개인의 행복을 위해 필요한 조건은 무엇인지 자신의 생각을 쓰십시오." };
-const blankRows = (count) => Array.from({ length: count }, () => Array(25).fill(""));
+const blankRows = (count, cols = 25) => Array.from({ length: count }, () => Array(cols).fill(""));
 const toAnswerText = (matrix) => matrix.map((row) => {
   const indented = row[0]?.startsWith(" ");
   const line = row.join("").replace(/\s+/g, " ").trim();
@@ -36,15 +36,29 @@ export default function TopikWritingPage() {
       if (!window.confirm("Các dòng cuối có nội dung. Bạn có chắc muốn xóa chúng không?")) return;
     }
     invalidateGrade();
+    setOcrRowCount(nextCount);
     setRows((current) => nextCount > current.length
-      ? [...current, ...blankRows(nextCount - current.length)]
+      ? [...current, ...blankRows(nextCount - current.length, ocrColCount)]
       : current.slice(0, nextCount));
     setFlags((current) => current.filter((flag) => flag.row < nextCount));
+  };
+  const resizeCols = (nextCols) => {
+    if (nextCols === ocrColCount) return;
+    if (nextCols < ocrColCount && rows.some((row) => row.slice(nextCols).some((cell) => cell.trim()))) {
+      if (!window.confirm("Các cột cuối có nội dung. Bạn có chắc muốn xóa chúng không?")) return;
+    }
+    invalidateGrade();
+    setOcrColCount(nextCols);
+    setRows((current) => current.map((row) => nextCols > row.length
+      ? [...row, ...Array(nextCols - row.length).fill("")]
+      : row.slice(0, nextCols)));
+    setFlags((current) => current.filter((flag) => flag.column < nextCols));
   };
   const receiveOcr = (ocr) => {
     if (rows.some((row) => row.some((cell) => cell.trim())) && !window.confirm("Ma trận hiện đang có nội dung. Bạn có muốn thay thế bằng kết quả nhận diện OCR không?")) return;
     invalidateGrade();
     setRows(ocr.rows); setOcrRowCount(ocr.rows.length);
+    if (ocr.rows[0]?.length) setOcrColCount(ocr.rows[0].length);
     setFlags((ocr.flags || []).flatMap((item, row) => Array.isArray(item) ? item.map((flag) => ({ ...flag, row })) : [item]));
     setAlignWarning(ocr.alignWarning);
   };
@@ -68,7 +82,7 @@ export default function TopikWritingPage() {
     <header><p className="text-sm font-semibold text-emerald-700">TOPIK II · 쓰기</p><h1 className="mt-1 text-3xl font-bold text-gray-900">Luyện viết câu 53/54</h1><p className="mt-2 text-sm text-gray-600">Viết trực tiếp trên ô vuông hoặc tải ảnh bài viết tay để nhận diện và chỉnh sửa.</p></header>
     <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-[180px_1fr]"><label className="text-sm font-medium">Câu hỏi<select value={questionNumber} onChange={(event) => editQuestion(Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-3"><option value={53}>Câu 53 · 30 điểm</option><option value={54}>Câu 54 · 50 điểm</option></select></label><label className="text-sm font-medium">Đề bài (có thể chỉnh sửa)<textarea value={promptText} onChange={(event) => editPrompt(event.target.value)} maxLength={3000} rows={3} className="mt-2 block w-full rounded-xl border p-3 font-normal" /></label></section>
     <div className="flex gap-2"><button onClick={() => { setOcrBusy(false); setMode("direct"); }} className={`rounded-xl px-4 py-2 text-sm ${mode === "direct" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Nhập ô vuông 원고지</button><button onClick={() => setMode("photo")} className={`rounded-xl px-4 py-2 text-sm ${mode === "photo" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Tải ảnh viết tay</button></div>
-    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={setOcrRowCount} cols={ocrColCount} onColsCountChange={setOcrColCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
+    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={resizeDraft} cols={ocrColCount} onColsCountChange={resizeCols} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
     {alignWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Khung ô vuông chưa được căn chỉnh rõ. Vui lòng kiểm tra và sửa nội dung nhận diện.</p>}
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
       <label htmlFor="draft-row-count" className="text-sm font-medium text-gray-700">Số dòng bài viết: {rows.length}</label>
@@ -76,6 +90,10 @@ export default function TopikWritingPage() {
         {Array.from({ length: 40 }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} dòng</option>)}
       </select>
       <button type="button" onClick={() => resizeDraft(Math.min(40, rows.length + 4))} disabled={rows.length >= 40 || ocrBusy || busy} className="rounded-lg border px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">+4 dòng</button>
+      <label htmlFor="draft-col-count" className="ml-2 text-sm font-medium text-gray-700">Số cột:</label>
+      <select id="draft-col-count" value={ocrColCount} onChange={(event) => resizeCols(Number(event.target.value))} disabled={ocrBusy || busy} className="rounded-lg border px-3 py-2 text-sm">
+        {[20, 25].map((count) => <option key={count} value={count}>{count} cột</option>)}
+      </select>
     </div>
     <WonGoJiMatrix rows={rows} onChange={editRows} flags={flags} disabled={ocrBusy || busy} />
     {error && <p className="text-sm text-red-600">{error}</p>}<button onClick={submit} disabled={busy || ocrBusy} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang chấm bài..." : "Nộp bài chấm điểm AI"}</button>
