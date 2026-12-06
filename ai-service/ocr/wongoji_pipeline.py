@@ -192,20 +192,53 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
             c_hit = int(np.clip(np.searchsorted(X_cols, x_orig, side="right") - 1, 0, cols - 1))
             col_tokens[c_hit].append((ch, prob))
 
+        # Nudge colliding tokens into adjacent empty inked cells before picking best
+        for c in range(cols):
+            if len(col_tokens[c]) > 1:
+                sorted_toks = sorted(col_tokens[c], key=lambda item: item[1], reverse=True)
+                keep = [sorted_toks[0]]
+                for extra_tok in sorted_toks[1:]:
+                    if c + 1 < cols and ink_cells[c + 1] and not col_tokens[c + 1]:
+                        col_tokens[c + 1].append(extra_tok)
+                    elif c - 1 >= 0 and ink_cells[c - 1] and not col_tokens[c - 1]:
+                        col_tokens[c - 1].append(extra_tok)
+                col_tokens[c] = keep
+
         cells = [""] * cols
         row_conf = [None] * cols
         row_flags = []
-        for c in range(cols):
-            if col_tokens[c]:
-                best_ch, best_prob = max(col_tokens[c], key=lambda item: item[1])
-                if not ink_cells[c] and best_prob < 0.80:
-                    continue
-                cells[c] = best_ch[:2]
-                row_conf[c] = round(float(best_prob), 4)
-                if best_prob < LOW_CONF_THRESHOLD:
-                    row_flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
-            elif ink_cells[c]:
-                row_flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
+        if abs(info["sy"]) < 3 or info["sx"] < 3:
+            # Fallback when grid lines are weak: use raw CTC order across inked cells (M6)
+            non_space = [(ch, prob) for ch, prob, _ in tokens if ch != " "]
+            n_ink = sum(1 for x in ink_cells if x)
+            if n_ink > 0 and len(non_space) > n_ink:
+                keep_idx = set(
+                    i for i, _ in sorted(enumerate(non_space), key=lambda x: x[1][1], reverse=True)[:n_ink]
+                )
+                non_space = [tok for i, tok in enumerate(non_space) if i in keep_idx]
+            it = iter(non_space)
+            for c in range(cols):
+                if ink_cells[c]:
+                    tok = next(it, None)
+                    if tok:
+                        cells[c] = tok[0][:2]
+                        row_conf[c] = round(float(tok[1]), 4)
+                        if tok[1] < LOW_CONF_THRESHOLD:
+                            row_flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
+                    else:
+                        row_flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
+        else:
+            for c in range(cols):
+                if col_tokens[c]:
+                    best_ch, best_prob = max(col_tokens[c], key=lambda item: item[1])
+                    if not ink_cells[c] and best_prob < 0.80:
+                        continue
+                    cells[c] = best_ch[:2]
+                    row_conf[c] = round(float(best_prob), 4)
+                    if best_prob < LOW_CONF_THRESHOLD:
+                        row_flags.append({"row": r, "column": c, "needs_input": False, "low_conf": True})
+                elif ink_cells[c]:
+                    row_flags.append({"row": r, "column": c, "needs_input": True, "low_conf": False})
 
         output_rows.append(cells)
         confidences.append(row_conf)
