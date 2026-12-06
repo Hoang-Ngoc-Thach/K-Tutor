@@ -29,7 +29,17 @@ export default function TopikWritingPage() {
   const editQuestion = (value) => { invalidateGrade(); setQuestionNumber(value); setPromptText(PROMPTS[value]); };
   const editPrompt = (value) => { invalidateGrade(); setPromptText(value); };
   const editRows = (value) => { invalidateGrade(); setRows(value); setFlags([]); };
-  const changeRowCount = (nextCount) => setOcrRowCount(nextCount);
+  const resizeDraft = (nextCount) => {
+    if (nextCount === rows.length) return;
+    if (nextCount < rows.length && rows.slice(nextCount).some((row) => row.some((cell) => cell.trim()))) {
+      if (!window.confirm("Các dòng cuối có nội dung. Bạn có chắc muốn xóa chúng không?")) return;
+    }
+    invalidateGrade();
+    setRows((current) => nextCount > current.length
+      ? [...current, ...blankRows(nextCount - current.length)]
+      : current.slice(0, nextCount));
+    setFlags((current) => current.filter((flag) => flag.row < nextCount));
+  };
   const receiveOcr = (ocr) => {
     if (rows.some((row) => row.some((cell) => cell.trim())) && !window.confirm("Ma trận hiện đang có nội dung. Bạn có muốn thay thế bằng kết quả nhận diện OCR không?")) return;
     invalidateGrade();
@@ -57,8 +67,15 @@ export default function TopikWritingPage() {
     <header><p className="text-sm font-semibold text-emerald-700">TOPIK II · 쓰기</p><h1 className="mt-1 text-3xl font-bold text-gray-900">Luyện viết câu 53/54</h1><p className="mt-2 text-sm text-gray-600">Viết trực tiếp trên ô vuông hoặc tải ảnh bài viết tay để nhận diện và chỉnh sửa.</p></header>
     <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-[180px_1fr]"><label className="text-sm font-medium">Câu hỏi<select value={questionNumber} onChange={(event) => editQuestion(Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-3"><option value={53}>Câu 53 · 30 điểm</option><option value={54}>Câu 54 · 50 điểm</option></select></label><label className="text-sm font-medium">Đề bài (có thể chỉnh sửa)<textarea value={promptText} onChange={(event) => editPrompt(event.target.value)} maxLength={3000} rows={3} className="mt-2 block w-full rounded-xl border p-3 font-normal" /></label></section>
     <div className="flex gap-2"><button onClick={() => { setOcrBusy(false); setMode("direct"); }} className={`rounded-xl px-4 py-2 text-sm ${mode === "direct" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Nhập ô vuông 원고지</button><button onClick={() => setMode("photo")} className={`rounded-xl px-4 py-2 text-sm ${mode === "photo" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Tải ảnh viết tay</button></div>
-    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={changeRowCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
+    {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={setOcrRowCount} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
     {alignWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Khung ô vuông chưa được căn chỉnh rõ. Vui lòng kiểm tra và sửa nội dung nhận diện.</p>}
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
+      <label htmlFor="draft-row-count" className="text-sm font-medium text-gray-700">Số dòng bài viết: {rows.length}</label>
+      <select id="draft-row-count" value={rows.length} onChange={(event) => resizeDraft(Number(event.target.value))} disabled={ocrBusy || busy} className="rounded-lg border px-3 py-2 text-sm">
+        {Array.from({ length: 40 }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} dòng</option>)}
+      </select>
+      <button type="button" onClick={() => resizeDraft(Math.min(40, rows.length + 4))} disabled={rows.length >= 40 || ocrBusy || busy} className="rounded-lg border px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">+4 dòng</button>
+    </div>
     <WonGoJiMatrix rows={rows} onChange={editRows} flags={flags} disabled={ocrBusy || busy} />
     {error && <p className="text-sm text-red-600">{error}</p>}<button onClick={submit} disabled={busy || ocrBusy} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang chấm bài..." : "Nộp bài chấm điểm AI"}</button>
     {result && <section className="space-y-5 rounded-2xl bg-white p-6 shadow-sm"><div><p className="text-sm text-gray-500">Điểm AI</p><p className="text-4xl font-bold text-emerald-700">{result.score}<span className="text-lg text-gray-400"> / {result.maxScore}</span></p></div><div className="grid gap-3 md:grid-cols-2">{result.criteria.map((item, index) => <article key={`${item.name}-${index}`} className="rounded-xl border p-4"><div className="flex justify-between font-semibold"><span>{item.name}</span><span>{item.score}/{item.maxScore}</span></div><p className="mt-2 text-sm text-gray-600">{item.commentVi}</p></article>)}</div><div><h2 className="font-semibold">Nhận xét chung</h2><p className="mt-1 text-sm text-gray-700">{result.overallFeedbackVi}</p></div><div><h2 className="font-semibold">Gợi ý sửa câu</h2>{result.corrections.map((item, index) => <p key={index} className="mt-2 rounded-lg bg-gray-50 p-3 text-sm"><span className="text-red-700">{item.original}</span> → <span className="font-semibold text-emerald-700">{item.corrected}</span><br />{item.explanationVi}</p>)}</div><div><h2 className="font-semibold">Bài tham khảo</h2><p className="mt-2 whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-sm leading-7">{result.modelEssay}</p></div></section>}
