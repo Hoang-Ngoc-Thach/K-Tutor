@@ -12,6 +12,7 @@ import { TopikExam } from './topik-exam.entity';
 export enum TopikSection {
   READING = 'reading',
   LISTENING = 'listening',
+  WRITING = 'writing',
 }
 
 // One multiple-choice question with exactly 4 options.
@@ -30,6 +31,24 @@ export class TopikQuestion {
   @Column({ type: 'text', nullable: true })
   passage: string | null;
 
+  @Column({ name: 'writing_type', type: 'int', nullable: true })
+  writingType: number | null;
+
+  @Column({ name: 'writing_info', type: 'text', nullable: true })
+  writingInfo: string | null;
+
+  @Column({ name: 'min_characters', type: 'int', nullable: true })
+  minCharacters: number | null;
+
+  @Column({ name: 'max_characters', type: 'int', nullable: true })
+  maxCharacters: number | null;
+
+  @Column({ name: 'model_essay', type: 'text', nullable: true })
+  modelEssay: string | null;
+
+  @Column({ name: 'grading_criteria', type: 'text', nullable: true })
+  gradingCriteria: string | null;
+
   // Listening transcript, read aloud by the browser (Web Speech API).
   @Column({ type: 'text', nullable: true })
   script: string | null;
@@ -37,8 +56,8 @@ export class TopikQuestion {
   @Column({ type: 'json' })
   options: string[];
 
-  @Column({ type: 'int' })
-  answerIndex: number;
+  @Column({ type: 'int', nullable: true })
+  answerIndex: number | null;
 
   @Column({ name: 'source_number', type: 'int', nullable: true })
   sourceNumber: number | null;

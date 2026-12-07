@@ -11,6 +11,7 @@ import { TopikQuestionDto } from './dto/topik-question.dto';
 import { UpdateTopikExamDto } from './dto/update-topik-exam.dto';
 import { TopikExam, TopikExamStatus } from './entities/topik-exam.entity';
 import { TopikQuestion, TopikSection } from './entities/topik-question.entity';
+import { AiService } from '../ai/ai.service';
 
 export type TopikExamSummary = TopikExam & { questionCount: number };
 export type TopikExamSummaryForLearner = Pick<
@@ -42,6 +43,10 @@ export interface TopikQuestionForLearner {
   audioEndSec: number | null;
   category: string | null;
   sortOrder: number;
+  writingType: number | null;
+  writingInfo: string | null;
+  minCharacters: number | null;
+  maxCharacters: number | null;
 }
 
 @Injectable()
@@ -51,6 +56,7 @@ export class TopikExamsService {
     private readonly examsRepo: Repository<TopikExam>,
     @InjectRepository(TopikQuestion)
     private readonly questionsRepo: Repository<TopikQuestion>,
+    private readonly aiService: AiService,
   ) {}
 
   // ---- Admin ----
@@ -73,7 +79,7 @@ export class TopikExamsService {
 
   async create(dto: CreateTopikExamDto): Promise<TopikExam> {
     await this.assertTitleAvailable(dto.title);
-    this.assertQuestionsValid(dto.questions);
+    this.assertQuestionsValid(dto.questions, dto.level);
 
     const exam = this.examsRepo.create({
       title: dto.title,
@@ -118,7 +124,7 @@ export class TopikExamsService {
       exam.audioPublicId = dto.audioPublicId || null;
     }
     if (dto.questions !== undefined) {
-      this.assertQuestionsValid(dto.questions);
+      this.assertQuestionsValid(dto.questions, dto.level ?? exam.level);
     }
 
     // Exam fields and the replaced questions are saved together or not at all.
@@ -199,8 +205,41 @@ export class TopikExamsService {
         audioEndSec: question.audioEndSec,
         category: question.category,
         sortOrder: question.sortOrder,
+        writingType: question.writingType,
+        writingInfo: question.writingInfo,
+        minCharacters: question.minCharacters,
+        maxCharacters: question.maxCharacters,
       })),
     };
+  }
+
+  async gradePublishedWritingAnswer(examId: string, questionId: string, answerText: string) {
+    const exam = await this.findPublishedWithQuestions(examId);
+    const question = exam.questions.find(
+      (item) => item.id === questionId && item.section === TopikSection.WRITING,
+    );
+    if (!question) throw new NotFoundException('TOPIK_WRITING_QUESTION_NOT_FOUND');
+    if (question.writingType !== 53 && question.writingType !== 54) {
+      throw new BadRequestException('TOPIK_WRITING_FIELDS_REQUIRED');
+    }
+
+    const answer = answerText.trim();
+    const characterCount = Array.from(answer).length;
+    if (
+      characterCount < (question.minCharacters ?? 1) ||
+      characterCount > (question.maxCharacters ?? 5000)
+    ) {
+      throw new BadRequestException('TOPIK_WRITING_LENGTH_INVALID');
+    }
+
+    const result = await this.aiService.gradeWriting({
+      questionNumber: question.writingType as 53 | 54,
+      promptText: [question.text, question.writingInfo].filter(Boolean).join('\n\n'),
+      answerText: answer,
+      modelEssay: question.modelEssay ?? undefined,
+      gradingCriteria: question.gradingCriteria ?? undefined,
+    });
+    return { ...result, modelEssay: question.modelEssay };
   }
 
   // Used by the attempts service, which needs the correct answers.
@@ -249,13 +288,14 @@ export class TopikExamsService {
 
   private toQuestionFields(question: TopikQuestionDto, sortOrder: number) {
     const isListening = question.section === TopikSection.LISTENING;
+    const isWriting = question.section === TopikSection.WRITING;
     return {
       section: question.section,
       text: question.text,
       passage: question.passage || null,
       script: isListening ? question.script || null : null,
-      options: question.options,
-      answerIndex: question.answerIndex,
+      options: isWriting ? [] : question.options ?? [],
+      answerIndex: isWriting ? null : question.answerIndex ?? null,
       sourceNumber: question.sourceNumber ?? null,
       explanation: question.explanation || null,
       imageUrl: question.imageUrl || null,
@@ -263,12 +303,37 @@ export class TopikExamsService {
       audioStartSec: isListening ? (question.audioStartSec ?? null) : null,
       audioEndSec: isListening ? (question.audioEndSec ?? null) : null,
       category: question.category || null,
+      writingType: isWriting ? question.writingType ?? null : null,
+      writingInfo: isWriting ? question.writingInfo || null : null,
+      minCharacters: isWriting ? question.minCharacters ?? null : null,
+      maxCharacters: isWriting ? question.maxCharacters ?? null : null,
+      modelEssay: isWriting ? question.modelEssay || null : null,
+      gradingCriteria: isWriting ? question.gradingCriteria || null : null,
       sortOrder,
     };
   }
 
-  private assertQuestionsValid(questions: TopikQuestionDto[]): void {
+  private assertQuestionsValid(questions: TopikQuestionDto[], level: string): void {
     for (const question of questions) {
+      if (question.section === TopikSection.WRITING) {
+        if (level !== 'TOPIK II') {
+          throw new BadRequestException('TOPIK_WRITING_REQUIRES_TOPIK_II');
+        }
+        if (!question.writingType || !question.modelEssay?.trim()) {
+          throw new BadRequestException('TOPIK_WRITING_FIELDS_REQUIRED');
+        }
+        if (
+          question.minCharacters == null ||
+          question.maxCharacters == null ||
+          question.minCharacters > question.maxCharacters
+        ) {
+          throw new BadRequestException('TOPIK_WRITING_LENGTH_INVALID');
+        }
+        continue;
+      }
+      if (!question.options || question.options.length !== 4 || question.answerIndex == null) {
+        throw new BadRequestException('TOPIK_OPTIONS_REQUIRED');
+      }
       if (new Set(question.options).size !== question.options.length) {
         throw new BadRequestException('TOPIK_OPTIONS_DUPLICATED');
       }

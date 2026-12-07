@@ -135,6 +135,12 @@ function toEditorForm(exam) {
           text: question.text ?? "",
           passage: question.passage ?? "",
           script: question.script ?? "",
+          writingType: question.writingType ?? (question.section === "writing" ? 53 : null),
+          writingInfo: question.writingInfo ?? "",
+          minCharacters: question.minCharacters ?? (question.section === "writing" ? 200 : null),
+          maxCharacters: question.maxCharacters ?? (question.section === "writing" ? 300 : null),
+          modelEssay: question.modelEssay ?? "",
+          gradingCriteria: question.gradingCriteria ?? "",
           options: Array.isArray(question.options)
             ? [...question.options]
             : ["", "", "", ""],
@@ -254,13 +260,13 @@ export default function AdminTopikEditor() {
   );
   const questionsBySection = useMemo(
     () =>
-      SECTIONS.map((section) => ({
+      SECTIONS.filter((section) => form.level === "TOPIK II" || section.value !== "writing").map((section) => ({
         ...section,
         questions: form.questions
           .map((question, index) => ({ question, index }))
           .filter(({ question }) => question.section === section.value),
       })),
-    [form.questions],
+    [form.questions, form.level],
   );
   const currentQuestion = form.questions[currentQuestionIndex] ?? null;
 
@@ -619,6 +625,12 @@ export default function AdminTopikEditor() {
         id: question.id,
         section: question.section,
         text: question.text.trim(),
+        writingType: question.section === "writing" ? Number(question.writingType) : null,
+        writingInfo: question.section === "writing" ? question.writingInfo.trim() : "",
+        minCharacters: question.section === "writing" ? Number(question.minCharacters) : null,
+        maxCharacters: question.section === "writing" ? Number(question.maxCharacters) : null,
+        modelEssay: question.section === "writing" ? question.modelEssay.trim() : "",
+        gradingCriteria: question.section === "writing" ? question.gradingCriteria.trim() : "",
         passage: question.passage.trim(),
         script:
           question.section === "listening" ? question.script.trim() : "",
@@ -831,7 +843,7 @@ export default function AdminTopikEditor() {
         {scannerOpen && (
           <TopikPdfScannerPane
             currentQuestion={currentQuestion}
-            defaultSection={currentQuestion?.section ?? "reading"}
+            defaultSection={currentQuestion?.section === "listening" ? "listening" : "reading"}
             onApplySingleQuestion={applyScannedQuestion}
             onApplyQuestionImage={applyScannedImage}
             onImportPageQuestions={importScannedQuestions}
@@ -1119,6 +1131,11 @@ export default function AdminTopikEditor() {
                         const section = event.target.value;
                         updateQuestion(currentQuestionIndex, {
                           section,
+                          ...(section === "writing"
+                            ? { writingType: 53, sourceNumber: 53, minCharacters: 200, maxCharacters: 300, options: [] }
+                            : section === "listening"
+                              ? { options: ["", "", "", ""] }
+                              : {}),
                           ...(section !== "listening"
                             ? { audioStartSec: "", audioEndSec: "" }
                             : {}),
@@ -1126,7 +1143,7 @@ export default function AdminTopikEditor() {
                       }}
                       className={inputClass}
                     >
-                      {SECTIONS.map((section) => (
+                      {SECTIONS.filter((section) => form.level === "TOPIK II" || section.value !== "writing").map((section) => (
                         <option key={section.value} value={section.value}>
                           {section.label}
                         </option>
@@ -1153,7 +1170,7 @@ export default function AdminTopikEditor() {
                     />
                   </Field>
 
-                  <Field label="Nội dung câu hỏi">
+                  <Field label={currentQuestion.section === "writing" ? "Đề bài / Yêu cầu viết (bắt buộc)" : "Nội dung câu hỏi"}>
                     <textarea
                       rows={4}
                       value={currentQuestion.text}
@@ -1167,7 +1184,28 @@ export default function AdminTopikEditor() {
                     />
                   </Field>
 
-                  {currentQuestion.section === "listening" ? (
+                  {currentQuestion.section === "writing" ? (
+                    <>
+                      <Field label="Loại câu viết">
+                        <select value={currentQuestion.writingType ?? 53} onChange={(event) => {
+                          const writingType = Number(event.target.value);
+                          updateQuestion(currentQuestionIndex, { writingType, sourceNumber: writingType, minCharacters: writingType === 53 ? 200 : 600, maxCharacters: writingType === 53 ? 300 : 700 });
+                        }} className={inputClass}>
+                          <option value={53}>Câu 53 · Phân tích biểu đồ (200–300 chữ)</option>
+                          <option value={54}>Câu 54 · Nghị luận (600–700 chữ)</option>
+                        </select>
+                      </Field>
+                      <Field label="Đoạn thông tin bổ sung (không bắt buộc)">
+                        <textarea rows={4} value={currentQuestion.writingInfo} onChange={(event) => updateQuestion(currentQuestionIndex, { writingInfo: event.target.value })} placeholder={currentQuestion.writingType === 53 ? "Tóm tắt biểu đồ hoặc bảng số liệu." : "Đoạn dẫn nhập, nếu có."} className={textareaClass} />
+                      </Field>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Số chữ tối thiểu"><input type="number" min="1" max="5000" value={currentQuestion.minCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { minCharacters: event.target.value === "" ? "" : Number(event.target.value) })} className={inputClass} /></Field>
+                        <Field label="Số chữ tối đa"><input type="number" min="1" max="5000" value={currentQuestion.maxCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { maxCharacters: event.target.value === "" ? "" : Number(event.target.value) })} className={inputClass} /></Field>
+                      </div>
+                      <Field label="Bài viết mẫu / Đáp án tham khảo (bắt buộc)"><textarea rows={10} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
+                      <Field label="Tiêu chí chấm điểm / Gợi ý từ vựng và ngữ pháp (không bắt buộc)"><textarea rows={5} value={currentQuestion.gradingCriteria} onChange={(event) => updateQuestion(currentQuestionIndex, { gradingCriteria: event.target.value })} className={textareaClass} /></Field>
+                    </>
+                  ) : currentQuestion.section === "listening" ? (
                     <Field label="Kịch bản bài nghe (được đọc bằng giọng đọc của trình duyệt)">
                       <textarea
                         rows={7}
@@ -1181,7 +1219,7 @@ export default function AdminTopikEditor() {
                         className={textareaClass}
                       />
                     </Field>
-                  ) : (
+                  ) : currentQuestion.section === "reading" ? (
                     <Field label="Đoạn văn / câu đề (không bắt buộc)">
                       <textarea
                         rows={7}
@@ -1195,7 +1233,7 @@ export default function AdminTopikEditor() {
                         className={textareaClass}
                       />
                     </Field>
-                  )}
+                  ) : null}
 
                   <Field label="Ảnh của câu hỏi">
                     <div className="mt-2 space-y-3">
@@ -1332,7 +1370,7 @@ export default function AdminTopikEditor() {
                     </div>
                   )}
 
-                  <fieldset>
+                  {currentQuestion.section !== "writing" && <fieldset>
                     <legend className="mb-3 text-xs font-semibold text-gray-700">
                       Đáp án (chọn nút tròn ở đáp án đúng)
                     </legend>
@@ -1379,9 +1417,9 @@ export default function AdminTopikEditor() {
                         </label>
                       ))}
                     </div>
-                  </fieldset>
+                  </fieldset>}
 
-                  <Field label="Giải thích đáp án (hiện sau khi học viên nộp bài)">
+                  {currentQuestion.section !== "writing" && <Field label="Giải thích đáp án (hiện sau khi học viên nộp bài)">
                     <textarea
                       rows={5}
                       value={currentQuestion.explanation}
@@ -1392,7 +1430,7 @@ export default function AdminTopikEditor() {
                       }
                       className={textareaClass}
                     />
-                  </Field>
+                  </Field>}
 
                   {validation?.questionErrors[currentQuestionIndex]?.length >
                     0 && (

@@ -13,6 +13,7 @@ import { JwtAuthGuard } from '../auth/guard/jwt-auth.guard';
 import { RolesGuard } from '../auth/guard/roles.guard';
 import { AuthUser } from '../auth/strategy/jwt.strategy';
 import { SubmitTopikAttemptDto } from './dto/submit-topik-attempt.dto';
+import { GradeTopikWritingAnswerDto } from './dto/grade-topik-writing-answer.dto';
 import { TopikAttemptsService } from './topik-attempts.service';
 import { TopikExamsService } from './topik-exams.service';
 
@@ -52,5 +53,15 @@ export class TopikExamsController {
     @Body() dto: SubmitTopikAttemptDto,
   ) {
     return this.attemptsService.submit(req.user.id, id, dto);
+  }
+
+  @Post(':id/questions/:questionId/grade-writing')
+  @ResponseMessage('Grade TOPIK writing answer successfully')
+  gradeWriting(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @Body() dto: GradeTopikWritingAnswerDto,
+  ) {
+    return this.examsService.gradePublishedWritingAnswer(id, questionId, dto.answerText);
   }
 }

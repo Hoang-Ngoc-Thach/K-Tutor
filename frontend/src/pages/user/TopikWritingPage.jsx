@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import WonGoJiImageUploader from "../../components/user/topik/WonGoJiImageUploader";
 import WonGoJiMatrix from "../../components/user/topik/WonGoJiMatrix";
 import { gradeWritingRequest } from "../../api/ai";
+import { gradeTopikWritingAnswerRequest } from "../../api/topikExams";
 
 const PROMPTS = { 53: "다음 그래프를 보고 200~300자로 글을 쓰십시오. (단, 제목은 쓰지 마십시오.)", 54: "현대 사회에서 개인의 행복을 위해 필요한 조건은 무엇인지 자신의 생각을 쓰십시오." };
 const blankRows = (count, cols = 25) => Array.from({ length: count }, () => Array(cols).fill(""));
@@ -11,9 +12,10 @@ const toAnswerText = (matrix) => matrix.map((row) => {
   return line ? `${indented ? "  " : ""}${line}` : "";
 }).filter(Boolean).join("\n");
 
-export default function TopikWritingPage() {
-  const [questionNumber, setQuestionNumber] = useState(53);
-  const [promptText, setPromptText] = useState(PROMPTS[53]);
+export default function TopikWritingPage({ examId, question, onBack }) {
+  const initialQuestionNumber = question?.writingType ?? 53;
+  const [questionNumber, setQuestionNumber] = useState(initialQuestionNumber);
+  const [promptText, setPromptText] = useState(question?.text ?? PROMPTS[initialQuestionNumber]);
   const [mode, setMode] = useState("direct");
   const [ocrRowCount, setOcrRowCount] = useState(12);
   const [ocrColCount, setOcrColCount] = useState(25);
@@ -62,14 +64,23 @@ export default function TopikWritingPage() {
     setFlags((ocr.flags || []).flatMap((item, row) => Array.isArray(item) ? item.map((flag) => ({ ...flag, row })) : [item]));
     setAlignWarning(ocr.alignWarning);
   };
+  const minCharacters = question?.minCharacters ?? null;
+  const maxCharacters = question?.maxCharacters ?? null;
+  const answerLength = Array.from(toAnswerText(rows)).length;
   const submit = async () => {
     const answerText = toAnswerText(rows);
     if (!answerText) { setError("Vui lòng nhập nội dung bài viết trước khi nộp."); return; }
+    if (question && (answerLength < minCharacters || answerLength > maxCharacters)) {
+      setError(`Bài viết cần từ ${minCharacters} đến ${maxCharacters} ký tự.`);
+      return;
+    }
     const requestId = ++gradeRequestIdRef.current;
     const snapshot = { questionNumber, promptText, answerText };
     setBusy(true); setError("");
     try {
-      const response = await gradeWritingRequest(snapshot);
+      const response = examId && question
+        ? await gradeTopikWritingAnswerRequest(examId, question.id, answerText)
+        : await gradeWritingRequest(snapshot);
       if (requestId === gradeRequestIdRef.current) setResult(response);
     } catch {
       if (requestId === gradeRequestIdRef.current) setError("Không thể chấm bài lúc này. Vui lòng thử lại sau.");
@@ -79,8 +90,9 @@ export default function TopikWritingPage() {
   };
 
   return <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-    <header><p className="text-sm font-semibold text-emerald-700">TOPIK II · 쓰기</p><h1 className="mt-1 text-3xl font-bold text-gray-900">Luyện viết câu 53/54</h1><p className="mt-2 text-sm text-gray-600">Viết trực tiếp trên ô vuông hoặc tải ảnh bài viết tay để nhận diện và chỉnh sửa.</p></header>
-    <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-[180px_1fr]"><label className="text-sm font-medium">Câu hỏi<select value={questionNumber} onChange={(event) => editQuestion(Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-3"><option value={53}>Câu 53 · 30 điểm</option><option value={54}>Câu 54 · 50 điểm</option></select></label><label className="text-sm font-medium">Đề bài (có thể chỉnh sửa)<textarea value={promptText} onChange={(event) => editPrompt(event.target.value)} maxLength={3000} rows={3} className="mt-2 block w-full rounded-xl border p-3 font-normal" /></label></section>
+    <header><p className="text-sm font-semibold text-emerald-700">TOPIK II · 쓰기</p><h1 className="mt-1 text-3xl font-bold text-gray-900">Luyện viết câu {questionNumber}</h1><p className="mt-2 text-sm text-gray-600">Viết trực tiếp trên ô vuông hoặc tải ảnh bài viết tay để nhận diện và chỉnh sửa.</p>{onBack && <button type="button" onClick={onBack} className="mt-3 rounded-xl border px-4 py-2 text-sm font-semibold text-gray-700">Quay lại đề thi</button>}</header>
+    <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-[180px_1fr]"><label className="text-sm font-medium">Câu hỏi<select value={questionNumber} disabled={Boolean(question)} onChange={(event) => editQuestion(Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-3 disabled:bg-gray-50"><option value={53}>Câu 53 · 30 điểm</option><option value={54}>Câu 54 · 50 điểm</option></select></label><label className="text-sm font-medium">Đề bài{!question && " (có thể chỉnh sửa)"}<textarea value={promptText} readOnly={Boolean(question)} onChange={(event) => editPrompt(event.target.value)} maxLength={3000} rows={3} className="mt-2 block w-full rounded-xl border p-3 font-normal read-only:bg-gray-50" />{question?.writingInfo && <span className="mt-2 block whitespace-pre-wrap text-sm text-gray-600">{question.writingInfo}</span>}</label></section>
+    {question?.imageUrl && <img src={question.imageUrl} alt="Biểu đồ hoặc hình minh họa câu viết" className="max-h-96 w-full rounded-xl border border-gray-200 bg-white object-contain p-3" />}
     <div className="flex gap-2"><button onClick={() => { setOcrBusy(false); setMode("direct"); }} className={`rounded-xl px-4 py-2 text-sm ${mode === "direct" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Nhập ô vuông 원고지</button><button onClick={() => setMode("photo")} className={`rounded-xl px-4 py-2 text-sm ${mode === "photo" ? "bg-emerald-600 text-white" : "bg-white text-gray-700"}`}>Tải ảnh viết tay</button></div>
     {mode === "photo" && <WonGoJiImageUploader rows={ocrRowCount} onRowsCountChange={resizeDraft} cols={ocrColCount} onColsCountChange={resizeCols} onBusyChange={setOcrBusy} onRecognized={receiveOcr} />}
     {alignWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Khung ô vuông chưa được căn chỉnh rõ. Vui lòng kiểm tra và sửa nội dung nhận diện.</p>}
@@ -96,7 +108,7 @@ export default function TopikWritingPage() {
       </select>
     </div>
     <WonGoJiMatrix rows={rows} onChange={editRows} flags={flags} disabled={ocrBusy || busy} />
-    {error && <p className="text-sm text-red-600">{error}</p>}<button onClick={submit} disabled={busy || ocrBusy} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang chấm bài..." : "Nộp bài chấm điểm AI"}</button>
+    {question && <p className="text-sm text-gray-600">Số ký tự: {answerLength} / {minCharacters}–{maxCharacters}</p>}{error && <p className="text-sm text-red-600">{error}</p>}<button onClick={submit} disabled={busy || ocrBusy} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang chấm bài..." : "Nộp bài chấm điểm AI"}</button>
     {result && <section className="space-y-5 rounded-2xl bg-white p-6 shadow-sm"><div><p className="text-sm text-gray-500">Điểm AI</p><p className="text-4xl font-bold text-emerald-700">{result.score}<span className="text-lg text-gray-400"> / {result.maxScore}</span></p></div><div className="grid gap-3 md:grid-cols-2">{result.criteria.map((item, index) => <article key={`${item.name}-${index}`} className="rounded-xl border p-4"><div className="flex justify-between font-semibold"><span>{item.name}</span><span>{item.score}/{item.maxScore}</span></div><p className="mt-2 text-sm text-gray-600">{item.commentVi}</p></article>)}</div><div><h2 className="font-semibold">Nhận xét chung</h2><p className="mt-1 text-sm text-gray-700">{result.overallFeedbackVi}</p></div><div><h2 className="font-semibold">Gợi ý sửa câu</h2>{result.corrections.map((item, index) => <p key={index} className="mt-2 rounded-lg bg-gray-50 p-3 text-sm"><span className="text-red-700">{item.original}</span> → <span className="font-semibold text-emerald-700">{item.corrected}</span><br />{item.explanationVi}</p>)}</div><div><h2 className="font-semibold">Bài tham khảo</h2><p className="mt-2 whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-sm leading-7">{result.modelEssay}</p></div></section>}
   </div>;
 }

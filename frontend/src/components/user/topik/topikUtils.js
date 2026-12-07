@@ -5,6 +5,7 @@ export const TOPIK_LEVELS = ["TOPIK I", "TOPIK II"];
 export const SECTIONS = [
   { value: "reading", label: "Đọc" },
   { value: "listening", label: "Nghe" },
+  { value: "writing", label: "Viết" },
 ];
 
 export const OPTION_MARKS = ["①", "②", "③", "④"];
@@ -42,6 +43,12 @@ export function emptyQuestion(section = "reading") {
     options: ["", "", "", ""],
     answerIndex: 0,
     explanation: "",
+    writingType: section === "writing" ? 53 : null,
+    writingInfo: "",
+    minCharacters: section === "writing" ? 200 : null,
+    maxCharacters: section === "writing" ? 300 : null,
+    modelEssay: "",
+    gradingCriteria: "",
   };
 }
 
@@ -103,6 +110,27 @@ export function validateTopikExam(exam, audioDurationSec = null) {
       if (!Number.isInteger(sourceNumber) || sourceNumber < 1 || sourceNumber > 500) {
         addQuestionError("Số câu gốc (PDF) phải là số nguyên từ 1 đến 500.");
       }
+    }
+
+    if (question.section === "writing") {
+      if (exam.level !== "TOPIK II") {
+        addQuestionError("phần Viết chỉ dùng cho đề TOPIK II.");
+      }
+      if (![53, 54].includes(Number(question.writingType))) {
+        addQuestionError("vui lòng chọn câu viết 53 hoặc 54.");
+      }
+      if (!String(question.modelEssay ?? "").trim()) {
+        addQuestionError("chưa nhập bài viết mẫu.");
+      }
+      const minCharacters = Number(question.minCharacters);
+      const maxCharacters = Number(question.maxCharacters);
+      if (!Number.isInteger(minCharacters) || minCharacters < 1) {
+        addQuestionError("số chữ tối thiểu phải là số nguyên dương.");
+      }
+      if (!Number.isInteger(maxCharacters) || maxCharacters < minCharacters) {
+        addQuestionError("số chữ tối đa phải lớn hơn hoặc bằng số chữ tối thiểu.");
+      }
+      return;
     }
 
     const options = Array.isArray(question.options) ? question.options : [];

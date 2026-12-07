@@ -20,6 +20,9 @@ function normalizeQuestion(question) {
   return {
     ...question,
     passage: question.passage ?? "",
+    writingInfo: question.writingInfo ?? "",
+    modelEssay: question.modelEssay ?? "",
+    gradingCriteria: question.gradingCriteria ?? "",
     script: question.script ?? "",
     explanation: question.explanation ?? "",
     imageUrl: question.imageUrl ?? "",
@@ -52,7 +55,14 @@ function toBody(exam) {
     body.questions = exam.questions.map((question) => ({
       section: question.section,
       text: question.text,
+      sourceNumber: question.sourceNumber,
       passage: question.passage,
+      writingType: question.writingType,
+      writingInfo: question.writingInfo,
+      minCharacters: question.minCharacters,
+      maxCharacters: question.maxCharacters,
+      modelEssay: question.modelEssay,
+      gradingCriteria: question.gradingCriteria,
       script: question.script,
       options: question.options,
       answerIndex: question.answerIndex,
@@ -123,6 +133,13 @@ export function submitTopikAttemptRequest(examId, { answers, durationSec }) {
   });
 }
 
+export function gradeTopikWritingAnswerRequest(examId, questionId, answerText) {
+  return apiFetch(`/topik-exams/${examId}/questions/${questionId}/grade-writing`, {
+    method: "POST",
+    body: { answerText },
+  });
+}
+
 // Backend messages are English codes; the UI shows Vietnamese.
 export function getTopikErrorMessage(error) {
   if (!(error instanceof ApiError)) {
@@ -147,6 +164,12 @@ export function getTopikErrorMessage(error) {
     return "Đã có đề thi cùng tên này.";
   }
   if (error.status === 400) {
+    if (error.message.includes("TOPIK_WRITING_LENGTH_INVALID")) {
+      return "Bài viết chưa đạt giới hạn số ký tự của câu hỏi.";
+    }
+    if (error.message.includes("TOPIK_WRITING_QUESTION_NOT_FOUND")) {
+      return "Không tìm thấy câu viết trong đề thi này.";
+    }
     if (error.message.includes("TOPIK_LISTENING_SCRIPT_REQUIRED")) {
       return "Câu nghe cần có kịch bản bài nghe.";
     }

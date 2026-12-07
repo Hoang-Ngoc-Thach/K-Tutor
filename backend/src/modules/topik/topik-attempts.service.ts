@@ -5,6 +5,7 @@ import { SubmitTopikAttemptDto } from './dto/submit-topik-attempt.dto';
 import { TopikAttempt } from './entities/topik-attempt.entity';
 import { TopikExamsService } from './topik-exams.service';
 import { gradeAttempt } from './topik-grading';
+import { TopikSection } from './entities/topik-question.entity';
 
 export interface TopikAttemptResult {
   attemptId: string;
@@ -15,7 +16,7 @@ export interface TopikAttemptResult {
   // Answers and explanations are revealed only after submitting.
   review: {
     questionId: string;
-    answerIndex: number;
+    answerIndex: number | null;
     explanation: string | null;
   }[];
 }
@@ -37,12 +38,18 @@ export class TopikAttemptsService {
   ): Promise<TopikAttemptResult> {
     const exam = await this.examsService.findPublishedWithQuestions(examId);
 
-    const questionIds = new Set(exam.questions.map((question) => question.id));
+    const multipleChoiceQuestions = exam.questions.filter(
+      (question) => question.section !== TopikSection.WRITING,
+    );
+    if (multipleChoiceQuestions.length === 0) {
+      throw new BadRequestException('TOPIK_NO_MULTIPLE_CHOICE_QUESTIONS');
+    }
+    const questionIds = new Set(multipleChoiceQuestions.map((question) => question.id));
     if (dto.answers.some((answer) => !questionIds.has(answer.questionId))) {
       throw new BadRequestException('TOPIK_INVALID_ANSWER');
     }
 
-    const { correct, total, score } = gradeAttempt(exam.questions, dto.answers);
+    const { correct, total, score } = gradeAttempt(multipleChoiceQuestions, dto.answers);
 
     const attempt = await this.attemptsRepo.save(
       this.attemptsRepo.create({
@@ -61,7 +68,7 @@ export class TopikAttemptsService {
       correct,
       total,
       durationSec: dto.durationSec,
-      review: exam.questions.map((question) => ({
+      review: multipleChoiceQuestions.map((question) => ({
         questionId: question.id,
         answerIndex: question.answerIndex,
         explanation: question.explanation,

@@ -1,6 +1,6 @@
 export interface GradableQuestion {
   id: string;
-  answerIndex: number;
+  answerIndex: number | null;
 }
 
 export interface AnswerInput {

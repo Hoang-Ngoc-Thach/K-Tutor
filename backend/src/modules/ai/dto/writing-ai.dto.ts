@@ -18,6 +18,16 @@ export class GradeWritingDto {
   @IsNotEmpty()
   @MaxLength(3000)
   answerText: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  modelEssay?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  gradingCriteria?: string;
 }
 
 export class OcrWritingDto {
