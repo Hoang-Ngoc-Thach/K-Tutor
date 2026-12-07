@@ -12,7 +12,7 @@ import { TopikModule } from './modules/topik/topik.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { PersonalFlashcardsModule } from './modules/personal-flashcards/personal-flashcards.module';
 import { AiModule } from './modules/ai/ai.module';
-
+import { RemindersModule } from './modules/reminders/reminders.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -39,6 +39,7 @@ import { AiModule } from './modules/ai/ai.module';
     StudyModule,
     PersonalFlashcardsModule,
     AiModule,
+    RemindersModule,
   ],
   controllers: [AppController],
   providers: [AppService],
