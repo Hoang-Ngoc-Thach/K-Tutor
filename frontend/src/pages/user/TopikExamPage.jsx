@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Clock, FileQuestion, Play } from "lucide-react";
 import TopikTakingForm from "../../components/user/topik/TopikTakingForm";
 import TopikResult from "../../components/user/topik/TopikResult";
+import TopikWritingPage from "./TopikWritingPage";
 import {
   getTopikErrorMessage,
   getTopikExamRequest,
@@ -19,6 +20,7 @@ export default function TopikExamPage() {
   const [attemptKey, setAttemptKey] = useState(0);
   const [outcome, setOutcome] = useState(null);
   const [audioMode, setAudioMode] = useState("practice");
+  const [writingQuestionId, setWritingQuestionId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -56,7 +58,7 @@ export default function TopikExamPage() {
     const review = new Map(response.review.map((item) => [item.questionId, item]));
     const gradedExam = {
       ...exam,
-      questions: exam.questions.map((question) => ({
+      questions: exam.questions.filter((question) => question.section !== "writing").map((question) => ({
         ...question,
         answerIndex: review.get(question.id)?.answerIndex,
         explanation: review.get(question.id)?.explanation ?? "",
@@ -118,11 +120,18 @@ export default function TopikExamPage() {
     );
   }
 
+  const writingQuestions = exam.questions.filter((question) => question.section === "writing");
+
+  if (phase === "writing") {
+    const question = writingQuestions.find((item) => item.id === writingQuestionId) ?? writingQuestions[0];
+    return <TopikWritingPage key={question.id} examId={exam.id} question={question} onBack={() => setPhase("intro")} />;
+  }
+
   if (phase === "taking") {
     return (
       <TopikTakingForm
         key={attemptKey}
-        exam={exam}
+        exam={{ ...exam, questions: exam.questions.filter((question) => question.section !== "writing") }}
         audioMode={audioMode}
         onSubmit={handleSubmit}
         onQuit={() => setPhase("intro")}
@@ -145,6 +154,7 @@ export default function TopikExamPage() {
   const listeningCount = exam.questions.filter(
     (question) => question.section === "listening",
   ).length;
+  const multipleChoiceCount = exam.questions.length - writingQuestions.length;
   const hasExamAudio = Boolean(exam.audioUrl);
 
   return (
@@ -184,7 +194,20 @@ export default function TopikExamPage() {
           )}
         </ul>
 
-        {listeningCount > 0 && hasExamAudio && (
+        {writingQuestions.length > 0 && (
+          <section className="mt-6 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+            <h2 className="text-sm font-bold text-emerald-900">Luyện viết trong đề thi này</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {writingQuestions.map((question) => (
+                <button key={question.id} type="button" onClick={() => { setWritingQuestionId(question.id); setPhase("writing"); }} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                  Luyện câu {question.writingType ?? question.sourceNumber ?? "viết"}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {multipleChoiceCount > 0 && listeningCount > 0 && hasExamAudio && (
           <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-sm font-semibold text-gray-800">Chọn chế độ nghe</legend>
             <label className={`cursor-pointer rounded-xl border p-4 transition ${audioMode === "practice" ? "border-emerald-500 bg-emerald-50" : "border-gray-200 hover:border-gray-300"}`}>
@@ -201,6 +224,7 @@ export default function TopikExamPage() {
         )}
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          {multipleChoiceCount > 0 && (
           <button
             type="button"
             onClick={startExam}
@@ -209,6 +233,7 @@ export default function TopikExamPage() {
             <Play className="h-4 w-4" />
             Bắt đầu làm bài
           </button>
+          )}
           <Link
             to="/topik"
             className="rounded-xl border border-gray-200 px-6 py-3 text-center text-sm font-semibold text-gray-700 transition hover:bg-gray-50"

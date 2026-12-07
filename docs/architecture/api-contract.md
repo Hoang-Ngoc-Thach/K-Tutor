@@ -183,7 +183,7 @@ Single-turn: each request is evaluated alone. `correctedSentence` is `null` when
 
 ## 7. TOPIK practice
 
-Implemented in `backend/src/modules/topik/` (tables `topik_exams`, `topik_questions`, `topik_attempts`). An exam has a flat list of multiple-choice questions (exactly 4 options); each question is `reading` or `listening`. An exam may have one uploaded audio file; listening questions may store a start/end range in seconds, and `script` remains the transcript. Questions may also have an uploaded image and a category label. Writing questions and PDF/OCR import are not built.
+Implemented in `backend/src/modules/topik/` (tables `topik_exams`, `topik_questions`, `topik_attempts`). An exam has a flat list of `reading`, `listening`, and TOPIK II `writing` questions. Reading/listening questions have exactly 4 options and an answer index. Writing questions store type 53/54, prompt (`text`), optional supplemental text (`writingInfo`), character limits, model essay and optional grading criteria; the existing question image fields store chart illustrations. The new writing fields are nullable so existing exam rows remain valid.
 
 Learner endpoints (any logged-in user; published exams only, otherwise `404 TOPIK_EXAM_NOT_FOUND`):
 
@@ -191,8 +191,9 @@ Learner endpoints (any logged-in user; published exams only, otherwise `404 TOPI
 | ------ | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | GET    | `/topik-exams`             | Published exams, newest year first; audio public IDs are not returned                                                                       | `[{ id, title, level, year, round, durationMinutes, status, description, audioUrl, questionCount }]`    |
 | GET    | `/topik-exams/attempts/me` | All attempts of the current learner, oldest first                                                                                            | `[{ id, examId, score, correct, total, durationSec, createdAt }]`                                       |
-| GET    | `/topik-exams/:id`         | One published exam with media URLs and question ranges. **Public IDs, `answerIndex` and `explanation` are not included**                      | `{ ...exam, audioUrl, questions: [{ id, section, text, passage, script, options, imageUrl, audioStartSec, audioEndSec, category, sortOrder }] }` |
+| GET    | `/topik-exams/:id`         | One published exam with media URLs and question ranges. **Public IDs, `answerIndex`, `explanation`, model essays and grading criteria are not included** | `{ ...exam, audioUrl, questions: [{ id, section, text, passage, script, options, imageUrl, audioStartSec, audioEndSec, category, sortOrder, writingType, writingInfo, minCharacters, maxCharacters }] }` |
 | POST   | `/topik-exams/:id/submit`  | Body `{ answers: [{ questionId, answerIndex }], durationSec }`. The server grades (unanswered = wrong, score = round(correct / total x 100)) | `{ attemptId, score, correct, total, durationSec, review: [{ questionId, answerIndex, explanation }] }` |
+| POST   | `/topik-exams/:id/questions/:questionId/grade-writing` | Body `{ answerText }`; grades a published writing question within its saved character limit | AI grading response including the saved model essay, shown after submission |
 
 Admin endpoints (`admin` role, others get `403`). Drafts are included and answers are returned:
 
@@ -204,7 +205,7 @@ Admin endpoints (`admin` role, others get `403`). Drafts are included and answer
 | PATCH  | `/admin/topik-exams/:id` | Partial exam fields; optional `questions` **replaces all** existing questions (1-200 when supplied)                   | `Exam with questions`       |
 | DELETE | `/admin/topik-exams/:id` | Cascades to its questions and learners' attempts                                                                      | `{ id }`                    |
 
-`Question` body: `{ section: reading|listening, text, passage?, script?, options: [4 strings], answerIndex: 0-3, explanation?, imageUrl?, imagePublicId?, audioStartSec?, audioEndSec?, category?, sourceNumber?: 1-500 | null }`. `sourceNumber` stores the original question number printed in the source PDF and is optional. `audioStartSec` and `audioEndSec` are non-negative numbers with at most one decimal place and are allowed only for listening questions; when both are present, end must be greater than start. `category` is at most 100 characters. Media URLs must use HTTPS, except HTTP URLs when using the local storage driver in development; public IDs must match the existing storage validation rules for their media kind. `level` is `TOPIK I` or `TOPIK II`; `status` is `draft` or `published` (default `draft`).
+`Question` body for reading/listening: `{ section: reading|listening, text, passage?, script?, options: [4 strings], answerIndex: 0-3, explanation?, imageUrl?, imagePublicId?, audioStartSec?, audioEndSec?, category?, sourceNumber?: 1-500 | null }`. For writing: `{ section: writing, text, writingType: 53|54, writingInfo?, minCharacters, maxCharacters, modelEssay, gradingCriteria?, imageUrl?, imagePublicId?, sourceNumber?: 1-500 | null }`; writing questions do not require options or `answerIndex`, and are allowed only on TOPIK II exams. `sourceNumber` stores the original question number printed in the source PDF and is optional. `audioStartSec` and `audioEndSec` are non-negative numbers with at most one decimal place and are allowed only for listening questions; when both are present, end must be greater than start. `category` is at most 100 characters. Media URLs must use HTTPS, except HTTP URLs when using the local storage driver in development; public IDs must match the existing storage validation rules for their media kind. `level` is `TOPIK I` or `TOPIK II`; `status` is `draft` or `published` (default `draft`).
 
 Admin PDF scanner endpoints (admin role required):
 
@@ -216,7 +217,7 @@ Admin PDF scanner endpoints (admin role required):
 
 OCR question options are normalized to four strings. Missing/unusable OCR question content returns `502 AI_SERVICE_FAILED`; unknown section values use `defaultSection` or `reading`. Answer and script entries with invalid question numbers or answer indexes are discarded.
 
-Error codes: `TOPIK_EXAM_NOT_FOUND` (404), `TOPIK_EXAM_TITLE_EXISTS` (409), `TOPIK_LISTENING_SCRIPT_REQUIRED`, `TOPIK_OPTIONS_DUPLICATED`, `TOPIK_INVALID_ANSWER` (400).
+Error codes: `TOPIK_EXAM_NOT_FOUND` (404), `TOPIK_EXAM_TITLE_EXISTS` (409), `TOPIK_LISTENING_SCRIPT_REQUIRED`, `TOPIK_OPTIONS_DUPLICATED`, `TOPIK_OPTIONS_REQUIRED`, `TOPIK_WRITING_FIELDS_REQUIRED`, `TOPIK_WRITING_LENGTH_INVALID`, `TOPIK_WRITING_QUESTION_NOT_FOUND`, `TOPIK_INVALID_ANSWER` (400).
 
 ## 8. AI chat with feedback (Proposed)
 
@@ -272,3 +273,12 @@ Implementation status: Implemented and verified via backend unit tests and Playw
 4. TTS returns base64 JSON instead of a binary stream.
 5. Sections 7 and 8 stay Proposed until the PRD is revised.
 6. A locked user is blocked at login and rejected with `403` on later requests.
+
+## 12. TOPIK II writing
+
+| Method | Path | Body | Success `data` | Errors |
+| --- | --- | --- | --- | --- |
+| POST | `/ai/topik/ocr-writing` | Authenticated multipart: `image` (JPEG/PNG/WebP, max 10 MB), `corners` (JSON array of four `[x,y]` points), `rows` (1–40), `rotationDeg` (0/90/180/270), `tiltDeg` (-15..15) | `{ rows, confidences, flags, alignWarning, elapsedMs }` | 400 validation / `FILE_REQUIRED` / `UNSUPPORTED_FILE_TYPE`; 401; 503 `AI_OCR_UNAVAILABLE` |
+| POST | `/ai/topik/grade-writing` | `{ questionNumber: 53 \| 54, promptText, answerText }` (non-empty strings, up to 3000 characters) | `{ score, maxScore, criteria: [{ name, score, maxScore, commentVi }], corrections: [{ original, corrected, explanationVi }], modelEssay, overallFeedbackVi }` | 400 validation; 401; 502 `AI_SERVICE_FAILED`; 503 `AI_NOT_CONFIGURED` |
+
+Writing OCR is served by the separate FastAPI service at `AI_SERVICE_URL` (default `http://localhost:8001`). The grading endpoint uses the configured Gemini model. Both endpoints require a logged-in user.

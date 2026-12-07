@@ -10,8 +10,8 @@ import GrammarPage from "./pages/user/GrammarPage";
 import TopicListPage from "./pages/user/TopicListPage";
 import VocabReviewPage from "./pages/user/VocabReviewPage";
 import StreakReviewPage from "./pages/user/StreakReviewPage";
-import TopikListPage from "./pages/user/TopikListPage";
 import TopikExamPage from "./pages/user/TopikExamPage";
+import TopikPracticePage from "./pages/user/TopikPracticePage";
 import PersonalFlashcardsPage from "./pages/user/PersonalFlashcardsPage";
 import PersonalDeckPage from "./pages/user/PersonalDeckPage";
 import AuthProvider from "./context/AuthProvider";
@@ -87,10 +87,12 @@ export default function App() {
               path="/topik"
               element={
                 <ProtectedRoute>
-                  <TopikListPage />
+                  <TopikPracticePage />
                 </ProtectedRoute>
               }
             />
+            <Route path="/topik/writing" element={<Navigate to="/topik?tab=writing" replace />} />
+            <Route path="/topik-practice" element={<Navigate to="/topik?tab=general" replace />} />
             <Route
               path="/topik/:examId"
               element={

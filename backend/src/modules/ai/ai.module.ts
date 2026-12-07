@@ -9,6 +9,6 @@ import { GeminiService } from './gemini.service';
   imports: [TypeOrmModule.forFeature([TranslationCache])],
   controllers: [AiController],
   providers: [GeminiService, AiService],
-  exports: [GeminiService],
+  exports: [GeminiService, AiService],
 })
 export class AiModule {}

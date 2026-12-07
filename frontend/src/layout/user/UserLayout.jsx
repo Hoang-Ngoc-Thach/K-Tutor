@@ -11,7 +11,8 @@ export default function UserLayout() {
   const { pathname } = useLocation();
 
   const title =
-    USER_NAV_ITEMS.find((item) => item.to === pathname)?.label ?? "K-Tutor";
+    USER_NAV_ITEMS.find((item) => item.to === pathname)?.label ??
+    (pathname.startsWith("/topik/") ? "Luyện thi TOPIK" : "K-Tutor");
 
   return (
     <div className="min-h-screen flex bg-gray-50">

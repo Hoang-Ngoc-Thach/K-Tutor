@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsIn,
   IsOptional,
   IsNumber,
   IsString,
@@ -13,6 +14,7 @@ import {
   MaxLength,
   Min,
   Validate,
+  ValidateIf,
 } from 'class-validator';
 import { TopikSection } from '../entities/topik-question.entity';
 import {
@@ -58,6 +60,44 @@ export class TopikQuestionDto {
   @IsEnum(TopikSection)
   section: TopikSection;
 
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn([53, 54])
+  writingType?: 53 | 54 | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(5000)
+  writingInfo?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5000)
+  minCharacters?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5000)
+  maxCharacters?: number | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(10000)
+  modelEssay?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(5000)
+  gradingCriteria?: string;
+
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
@@ -77,6 +117,7 @@ export class TopikQuestionDto {
   @MaxLength(3000)
   script?: string;
 
+  @ValidateIf((question: TopikQuestionDto) => question.section !== TopikSection.WRITING)
   @IsArray()
   @ArrayMinSize(4)
   @ArrayMaxSize(4)
@@ -88,13 +129,14 @@ export class TopikQuestionDto {
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
   @MaxLength(300, { each: true })
-  options: string[];
+  options?: string[];
 
+  @ValidateIf((question: TopikQuestionDto) => question.section !== TopikSection.WRITING)
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(3)
-  answerIndex: number;
+  answerIndex?: number;
 
   @IsOptional()
   @Transform(trim)
