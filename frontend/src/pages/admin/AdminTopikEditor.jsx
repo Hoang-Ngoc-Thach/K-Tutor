@@ -26,6 +26,7 @@ import { ApiError } from "../../api/client";
 import {
   emptyQuestion,
   OPTION_MARKS,
+  sectionLabel,
   SECTIONS,
   TOPIK_LEVELS,
   validateTopikExam,
