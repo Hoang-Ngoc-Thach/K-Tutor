@@ -26,8 +26,9 @@ export class StorageService {
   ): Promise<StoredFile> {
     try {
       return await this.driver.upload(file, options);
-    } catch {
-      this.logger.error('Storage upload failed');
+    } catch (error) {
+      const detail = error instanceof Error ? error.stack : JSON.stringify(error);
+      this.logger.error('Storage upload failed', detail);
       throw new BadGatewayException('STORAGE_UPLOAD_FAILED');
     }
   }
