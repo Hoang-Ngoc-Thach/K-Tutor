@@ -67,8 +67,8 @@ export class TopikQuestionDto {
 
   @IsOptional()
   @Transform(toOptionalInt)
-  @IsIn([53, 54])
-  writingType?: 53 | 54 | null;
+  @IsIn([51, 52, 53, 54])
+  writingType?: 51 | 52 | 53 | 54 | null;
 
   @IsOptional()
   @Transform(trim)

@@ -6,7 +6,7 @@ import TopikWritingTab from "./TopikWritingTab";
 
 const TABS = [
   { id: "general", label: "Luyện đề tổng hợp", icon: ClipboardList },
-  { id: "writing", label: "Luyện viết câu 53 & 54", icon: PenLine },
+  { id: "writing", label: "Luyện viết câu 51–54", icon: PenLine },
 ];
 
 export default function TopikPracticePage() {

@@ -60,22 +60,32 @@ export class AiService {
 
   async ocrTopikQuestion(dto: OcrTopikQuestionDto) {
     const generated = await this.geminiService.generateJsonWithParts([
-      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"questionNumber":1,"section":"reading|listening","text":"question text","passage":null,"options":["A","B","C","D"],"category":null,"script":null}]}. Preserve Korean text and the original printed question number when visible; use null when no number is visible. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. Passage/category/script must be strings or null. Options must contain exactly four strings.` },
+      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"questionNumber":1,"section":"reading|listening|writing","writingType":51,"writingInfo":null,"text":"question text","passage":null,"options":["A","B","C","D"],"category":null,"script":null}]}. Preserve Korean text and the original printed question number when visible; use null when no number is visible. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. ${dto.strictSection ? `Every question MUST use section "${dto.defaultSection}".` : ''} For writing questions, include writingType 51, 52, 53, or 54 and writingInfo when visible. Passage/category/script/writingInfo must be strings or null. Options must contain four strings when present.` },
       { inlineData: { mimeType: dto.mimeType, data: dto.imageBase64 } },
     ]);
     try {
       if (!Array.isArray(generated.questions)) throw new Error();
       const questions = generated.questions.map((question: any) => {
-        if (!question || typeof question.text !== 'string' || !question.text.trim()) throw new Error();
+        if (!question || typeof question !== 'object') throw new Error();
         const options = Array.isArray(question.options) ? question.options : [];
         const normalized = options.slice(0, 4).map((option) => typeof option === 'string' ? option.trim() : '');
         while (normalized.length < 4) normalized.push('');
-        if (normalized.every((option) => !option)) throw new Error();
+        const text = typeof question.text === 'string' ? question.text.trim() : '';
+        const passage = this.nullableString(question.passage);
+        const writingInfo = this.nullableString(question.writingInfo);
+        if (!text && !passage && normalized.every((option) => !option)) throw new Error();
+        const section = dto.strictSection && dto.defaultSection
+          ? dto.defaultSection
+          : ['reading', 'listening', 'writing'].includes(question.section)
+            ? question.section
+            : dto.defaultSection ?? 'reading';
         return {
           questionNumber: this.toPositiveInteger(question.questionNumber),
-          section: question.section === 'listening' || question.section === 'reading' ? question.section : dto.defaultSection ?? 'reading',
-          text: question.text.trim(),
-          passage: this.nullableString(question.passage),
+          section,
+          writingType: section === 'writing' && [51, 52, 53, 54].includes(Number(question.writingType)) ? Number(question.writingType) : null,
+          writingInfo,
+          text,
+          passage,
           options: normalized,
           category: this.nullableString(question.category),
           script: this.nullableString(question.script),
@@ -110,7 +120,7 @@ export class AiService {
   }
 
   async parseTopikScripts(dto: { text?: string; pages?: Array<{ imageBase64: string; mimeType: string }> }) {
-    const basePrompt = 'Extract listening transcripts by question number from this TOPIK transcript. Return JSON {"scripts":[{"questionNumber":1,"script":"..."}]}. questionNumber is 1-based; preserve Korean wording.';
+    const basePrompt = 'Extract listening transcripts by question number from the provided TOPIK transcript text or image. The image may be a full transcript page or a cropped single-question region. Return JSON {"scripts":[{"questionNumber":1,"script":"..."}]}. questionNumber is 1-based; preserve Korean wording. For cropped regions, infer the printed question number when visible and return its complete spoken script.';
     const parts = dto.pages?.length
       ? [
           ...dto.pages.map((page) => ({ inlineData: { mimeType: page.mimeType, data: page.imageBase64 } })),
@@ -131,8 +141,10 @@ export class AiService {
 
   async gradeWriting(dto: GradeWritingDto) {
     const question53 = dto.questionNumber === 53;
-    const maxScore = question53 ? 30 : 50;
-    const generated = await this.geminiService.generateJsonWithParts([{ text: `Grade this TOPIK II Writing question ${dto.questionNumber}. Prompt: ${dto.promptText}\nCandidate answer: ${dto.answerText}\n${dto.gradingCriteria ? `Admin grading criteria: ${dto.gradingCriteria}\n` : ''}${dto.modelEssay ? `Admin reference essay (use as content/style reference, do not require exact wording): ${dto.modelEssay}\n` : ''}Use the official style rubric. ${question53 ? 'Question 53 (30 points): content 7, task fulfillment 7, language use 16.' : 'Question 54 (50 points): content 12, task fulfillment 12, language use 26.'} Return JSON only: {"score":number,"criteria":[{"name":string,"score":number,"maxScore":number,"commentVi":string}],"corrections":[{"original":string,"corrected":string,"explanationVi":string}],"modelEssay":string,"overallFeedbackVi":string}. Vietnamese comments, Korean correction and essay. Keep total score between 0 and ${maxScore}.` }]);
+    const shortAnswer = dto.questionNumber === 51 || dto.questionNumber === 52;
+    const maxScore = shortAnswer ? 20 : question53 ? 30 : 50;
+    const rubric = shortAnswer ? `Question ${dto.questionNumber} contains two fill-in blanks (ㄱ) and (ㄴ), worth 10 points each (20 total). Candidate answer has one response per line. Evaluate fit and grammatical naturalness separately.` : question53 ? 'Question 53 (30 points): content 7, task fulfillment 7, language use 16.' : 'Question 54 (50 points): content 12, task fulfillment 12, language use 26.';
+    const generated = await this.geminiService.generateJsonWithParts([{ text: `Grade this TOPIK II Writing question ${dto.questionNumber}. Prompt: ${dto.promptText}\nCandidate answer: ${dto.answerText}\n${dto.gradingCriteria ? `Admin grading criteria: ${dto.gradingCriteria}\n` : ''}${dto.modelEssay ? `Admin reference essay (use as content/style reference, do not require exact wording): ${dto.modelEssay}\n` : ''}Use the official style rubric. ${rubric} Return JSON only: {"score":number,"criteria":[{"name":string,"score":number,"maxScore":number,"commentVi":string}],"corrections":[{"original":string,"corrected":string,"explanationVi":string}],"modelEssay":string,"overallFeedbackVi":string}. Vietnamese comments, Korean correction and essay. Keep total score between 0 and ${maxScore}.` }]);
     if (
       !Array.isArray(generated.criteria) ||
       !generated.criteria.every((item: any) => item && typeof item === 'object' && typeof item.name === 'string' && typeof item.score === 'number' && Number.isFinite(item.score) && typeof item.maxScore === 'number' && Number.isFinite(item.maxScore) && typeof item.commentVi === 'string') ||

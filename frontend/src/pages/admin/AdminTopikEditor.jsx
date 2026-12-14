@@ -42,7 +42,7 @@ function createEmptyExam() {
     description: "",
     audioUrl: "",
     audioPublicId: "",
-    questions: [createEmptyQuestion()],
+    questions: [],
   };
 }
 
@@ -171,6 +171,9 @@ export default function AdminTopikEditor() {
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [step, setStep] = useState(examId ? 2 : 1);
+  const [activeSection, setActiveSection] = useState("listening");
+  const [examInfoOpen, setExamInfoOpen] = useState(false);
   const [hasValidated, setHasValidated] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const questionEditorRef = useRef(null);
@@ -218,6 +221,8 @@ export default function AdminTopikEditor() {
         setIsDirty(false);
         setHasValidated(false);
         setCurrentQuestionIndex(0);
+        setActiveSection(editorForm.questions[0]?.section ?? "listening");
+        setStep(2);
       })
       .catch((error) => {
         if (active) {
@@ -269,6 +274,42 @@ export default function AdminTopikEditor() {
     [form.questions, form.level],
   );
   const currentQuestion = form.questions[currentQuestionIndex] ?? null;
+  const activeQuestionEntries = useMemo(
+    () => form.questions.map((question, index) => ({ question, index }))
+      .filter(({ question }) => question.section === activeSection),
+    [form.questions, activeSection],
+  );
+  const activeQuestionPosition = activeQuestionEntries.findIndex(({ index }) => index === currentQuestionIndex);
+
+  function selectActiveSection(section) {
+    setActiveSection(section);
+    setCurrentQuestionIndex(form.questions.findIndex((question) => question.section === section));
+  }
+
+  function validateExamBasics() {
+    const errors = [];
+    if (!form.title.trim()) errors.push("Vui lòng nhập tên đề thi.");
+    const year = Number(form.year);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) errors.push("Năm phải là số nguyên từ 2000 đến 2100.");
+    const duration = Number(form.durationMinutes);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 300) errors.push("Thời gian làm bài phải từ 1 đến 300 phút.");
+    return errors;
+  }
+
+  function continueToQuestions() {
+    const errors = validateExamBasics();
+    if (errors.length) {
+      setSaveError(errors.join(" "));
+      return;
+    }
+    setSaveError("");
+    if (form.questions.length === 0) {
+      const firstQuestion = createEmptyQuestion(activeSection);
+      setForm((previous) => ({ ...previous, questions: [firstQuestion] }));
+      setCurrentQuestionIndex(0);
+    }
+    setStep(2);
+  }
 
   function markChanged() {
     setIsDirty(true);
@@ -308,7 +349,7 @@ export default function AdminTopikEditor() {
       questions: previous.questions.map((question) => question.id === targetQuestionId
         ? {
             ...question,
-            section: scanned.section === "listening" ? "listening" : "reading",
+            section: ["reading", "listening", "writing"].includes(scanned.section) ? scanned.section : activeSection,
             text: scanned.text ?? "",
             passage: scanned.passage ?? "",
             script: scanned.script ?? "",
@@ -316,6 +357,14 @@ export default function AdminTopikEditor() {
               ? [...scanned.options, "", "", "", ""].slice(0, 4)
               : ["", "", "", ""],
             category: scanned.category ?? "",
+            writingType: scanned.writingType ?? question.writingType,
+            writingInfo: scanned.writingInfo ?? question.writingInfo,
+            ...(scanned.section === "writing" && scanned.writingType
+              ? {
+                  minCharacters: scanned.writingType === 53 ? 200 : scanned.writingType === 54 ? 600 : null,
+                  maxCharacters: scanned.writingType === 53 ? 300 : scanned.writingType === 54 ? 700 : null,
+                }
+              : {}),
             sourceNumber: getQuestionSourceNumber(scanned) ?? question.sourceNumber ?? null,
           }
         : question),
@@ -333,17 +382,25 @@ export default function AdminTopikEditor() {
 
   function importScannedQuestions(questions) {
     if (!Array.isArray(questions) || questions.length === 0) return;
-    const imported = questions.map((question) => ({
-      ...createEmptyQuestion(question.section === "listening" ? "listening" : "reading"),
-      text: question.text ?? "",
-      passage: question.passage ?? "",
-      script: question.script ?? "",
-      options: Array.isArray(question.options)
-        ? [...question.options, "", "", "", ""].slice(0, 4)
-        : ["", "", "", ""],
-      category: question.category ?? "",
-      sourceNumber: getQuestionSourceNumber(question),
-    }));
+    const imported = questions.map((question) => {
+      const writingType = question.writingType ?? (activeSection === "writing" ? 51 : null);
+      return {
+        ...createEmptyQuestion(activeSection),
+        section: activeSection,
+        text: question.text ?? "",
+        passage: question.passage ?? "",
+        script: question.script ?? "",
+        options: Array.isArray(question.options)
+          ? [...question.options, "", "", "", ""].slice(0, 4)
+          : ["", "", "", ""],
+        category: question.category ?? "",
+        writingType,
+        writingInfo: question.writingInfo ?? "",
+        minCharacters: writingType === 53 ? 200 : writingType === 54 ? 600 : null,
+        maxCharacters: writingType === 53 ? 300 : writingType === 54 ? 700 : null,
+        sourceNumber: getQuestionSourceNumber(question),
+      };
+    });
     setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
     setCurrentQuestionIndex(form.questions.length);
     markChanged();
@@ -547,11 +604,20 @@ export default function AdminTopikEditor() {
 
   function addQuestion() {
     const newIndex = form.questions.length;
+    const sectionQuestions = form.questions.filter((question) => question.section === activeSection);
+    const writingType = activeSection === "writing"
+      ? [51, 52, 53, 54][Math.min(sectionQuestions.length, 3)]
+      : null;
     setForm((previous) => ({
       ...previous,
       questions: [
         ...previous.questions,
-        createEmptyQuestion(previous.questions.at(-1)?.section),
+        {
+          ...createEmptyQuestion(activeSection),
+          ...(writingType ? { writingType, options: [] } : {}),
+          minCharacters: writingType === 53 ? 200 : writingType === 54 ? 600 : null,
+          maxCharacters: writingType === 53 ? 300 : writingType === 54 ? 700 : null,
+        },
       ],
     }));
     setCurrentQuestionIndex(newIndex);
@@ -601,15 +667,24 @@ export default function AdminTopikEditor() {
     event.preventDefault();
     if (isSaving || isUploading) return;
 
-    setHasValidated(true);
-    const result = validateTopikExam(form, audioDurationSec);
-    if (!result.isValid) {
-      const firstInvalidQuestion = result.errors.find(
-        (error) => error.questionIndex !== null,
-      );
-      if (firstInvalidQuestion) {
-        setCurrentQuestionIndex(firstInvalidQuestion.questionIndex);
-      }
+    const basicErrors = validateExamBasics();
+    if (basicErrors.length) {
+      setSaveError(basicErrors.join(" "));
+      return;
+    }
+    if (form.questions.length === 0) {
+      setSaveError("Đề thi cần ít nhất 1 câu hỏi để lưu.");
+      return;
+    }
+    const formValidation = validateTopikExam(form, audioDurationSec);
+    const questionFieldErrors = formValidation.errors.filter(
+      (error) => error.questionIndex !== null,
+    );
+    if (questionFieldErrors.length > 0) {
+      setHasValidated(true);
+      setCurrentQuestionIndex(questionFieldErrors[0].questionIndex);
+      setActiveSection(form.questions[questionFieldErrors[0].questionIndex]?.section ?? activeSection);
+      setSaveError("Vui lòng kiểm tra số câu gốc và các mốc audio đã nhập.");
       return;
     }
 
@@ -628,10 +703,10 @@ export default function AdminTopikEditor() {
         id: question.id,
         section: question.section,
         text: question.text.trim(),
-        writingType: question.section === "writing" ? Number(question.writingType) : null,
+        writingType: question.section === "writing" && question.writingType ? Number(question.writingType) : null,
         writingInfo: question.section === "writing" ? question.writingInfo.trim() : "",
-        minCharacters: question.section === "writing" ? Number(question.minCharacters) : null,
-        maxCharacters: question.section === "writing" ? Number(question.maxCharacters) : null,
+        minCharacters: question.section === "writing" && question.minCharacters ? Number(question.minCharacters) : null,
+        maxCharacters: question.section === "writing" && question.maxCharacters ? Number(question.maxCharacters) : null,
         modelEssay: question.section === "writing" ? question.modelEssay.trim() : "",
         gradingCriteria: question.section === "writing" ? question.gradingCriteria.trim() : "",
         passage: question.passage.trim(),
@@ -705,6 +780,37 @@ export default function AdminTopikEditor() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  if (step === 1 && !examId) {
+    return (
+      <div className="flex min-h-screen bg-gray-50/60">
+        <div className="hidden md:block"><AdminSidebar /></div>
+        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
+          <div className="mx-auto max-w-3xl">
+            <header className="mb-6 border-b border-gray-200 pb-5">
+              <Link to="/admin/topik" onClick={requestLeave} className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-gray-500 hover:text-emerald-800"><ArrowLeft className="h-4 w-4" />Quay lại danh sách đề</Link>
+              <h1 className="text-2xl font-black text-gray-900">Tạo đề thi TOPIK · Bước 1</h1>
+              <p className="mt-1 text-sm text-gray-500">Nhập thông tin đề thi trước, sau đó thêm câu hỏi theo từng phần.</p>
+            </header>
+            <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+              <h2 className="text-sm font-bold text-gray-900">Thông tin đề thi</h2>
+              <Field label="Tên đề thi"><input type="text" maxLength={150} value={form.title} onChange={(event) => updateExamField("title", event.target.value)} className={inputClass} /></Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Cấp"><select value={form.level} onChange={(event) => updateExamField("level", event.target.value)} className={inputClass}>{TOPIK_LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}</select></Field>
+                <Field label="Năm"><input type="number" min="2000" max="2100" value={form.year} onChange={(event) => updateExamField("year", event.target.value)} className={inputClass} /></Field>
+                <Field label="Kỳ thi / bộ đề"><input type="text" maxLength={50} value={form.round} onChange={(event) => updateExamField("round", event.target.value)} className={inputClass} /></Field>
+                <Field label="Thời gian (phút)"><input type="number" min="1" max="300" value={form.durationMinutes} onChange={(event) => updateExamField("durationMinutes", event.target.value)} className={inputClass} /></Field>
+                <Field label="Trạng thái"><select value={form.status} onChange={(event) => updateExamField("status", event.target.value)} className={inputClass}><option value="draft">Bản nháp (học viên chưa thấy)</option><option value="published">Xuất bản (học viên có thể làm)</option></select></Field>
+              </div>
+              <Field label="Mô tả"><textarea maxLength={500} rows={3} value={form.description} onChange={(event) => updateExamField("description", event.target.value)} className={textareaClass} /></Field>
+              {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
+              <button type="button" onClick={continueToQuestions} className="rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-900">Tiếp tục tạo câu hỏi</button>
+            </section>
+          </div>
+        </main>
+      </div>
+    );
   }
 
   if (isLoading) {
@@ -848,7 +954,8 @@ export default function AdminTopikEditor() {
         {scannerOpen && (
           <TopikPdfScannerPane
             currentQuestion={currentQuestion}
-            defaultSection={currentQuestion?.section === "listening" ? "listening" : "reading"}
+            defaultSection={activeSection}
+            strictSection
             onApplySingleQuestion={applyScannedQuestion}
             onApplyQuestionImage={applyScannedImage}
             onImportPageQuestions={importScannedQuestions}
@@ -863,7 +970,8 @@ export default function AdminTopikEditor() {
           className={scannerOpen ? "grid grid-cols-1 items-start gap-5" : "grid grid-cols-1 items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]"}
         >
           <aside className="space-y-4 xl:sticky xl:top-5 xl:max-h-[calc(100vh-2.5rem)] xl:overflow-y-auto">
-            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <button type="button" onClick={() => setExamInfoOpen((open) => !open)} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-left text-sm font-bold text-gray-800">{examInfoOpen ? "Thu gọn thông tin đề thi" : "Thông tin đề thi"}</button>
+            {examInfoOpen && <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
               <h2 className="mb-4 text-sm font-bold text-gray-900">
                 Thông tin đề thi
               </h2>
@@ -968,7 +1076,7 @@ export default function AdminTopikEditor() {
                   />
                 </Field>
 
-                <div className="border-t border-gray-100 pt-4">
+                {activeSection === "listening" && <div className="border-t border-gray-100 pt-4">
                   <p className="mb-2 text-xs font-semibold text-gray-700">
                     Audio của đề
                   </p>
@@ -1021,11 +1129,17 @@ export default function AdminTopikEditor() {
                       </button>
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
-            </section>
+            </section>}
 
             <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-3">
+                {SECTIONS.filter((section) => form.level === "TOPIK II" || section.value !== "writing").map((section) => {
+                  const count = form.questions.filter((question) => question.section === section.value).length;
+                  return <button key={section.value} type="button" onClick={() => selectActiveSection(section.value)} className={`rounded-xl border px-3 py-2.5 text-xs font-bold ${activeSection === section.value ? "border-emerald-700 bg-emerald-800 text-white" : "border-gray-200 text-gray-600 hover:border-emerald-300"}`}>{section.label} ({count})</button>;
+                })}
+              </div>
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-gray-900">
                   Danh sách câu hỏi
@@ -1036,7 +1150,7 @@ export default function AdminTopikEditor() {
               </div>
 
               <div className="space-y-4">
-                {questionsBySection.map((section) => (
+                {questionsBySection.filter((section) => section.value === activeSection).map((section) => (
                   <section key={section.value}>
                     <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wide text-gray-400">
                       {section.label} ({section.questions.length})
@@ -1096,13 +1210,12 @@ export default function AdminTopikEditor() {
             ref={questionEditorRef}
             className="min-w-0 scroll-mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm md:p-7"
           >
-            {currentQuestion ? (
+            {currentQuestion?.section === activeSection ? (
               <>
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                      Câu hỏi {currentQuestionIndex + 1} /{" "}
-                      {form.questions.length}
+                      Câu {activeQuestionPosition + 1} / {activeQuestionEntries.length} · Tổng {form.questions.length}
                     </p>
                     <h2 className="mt-1 text-lg font-bold text-gray-900">
                       Nội dung câu hỏi
@@ -1134,10 +1247,11 @@ export default function AdminTopikEditor() {
                       value={currentQuestion.section}
                       onChange={(event) => {
                         const section = event.target.value;
+                        selectActiveSection(section);
                         updateQuestion(currentQuestionIndex, {
                           section,
                           ...(section === "writing"
-                            ? { writingType: 53, sourceNumber: 53, minCharacters: 200, maxCharacters: 300, options: [] }
+                            ? { writingType: 51, sourceNumber: null, minCharacters: null, maxCharacters: null, options: [] }
                             : section === "listening"
                               ? { options: ["", "", "", ""] }
                               : {}),
@@ -1194,21 +1308,31 @@ export default function AdminTopikEditor() {
                       <Field label="Loại câu viết">
                         <select value={currentQuestion.writingType ?? 53} onChange={(event) => {
                           const writingType = Number(event.target.value);
-                          updateQuestion(currentQuestionIndex, { writingType, sourceNumber: writingType, minCharacters: writingType === 53 ? 200 : 600, maxCharacters: writingType === 53 ? 300 : 700 });
+                          updateQuestion(currentQuestionIndex, { writingType, minCharacters: writingType === 53 ? 200 : writingType === 54 ? 600 : null, maxCharacters: writingType === 53 ? 300 : writingType === 54 ? 700 : null });
                         }} className={inputClass}>
+                          <option value={51}>Câu 51 · Điền chỗ trống</option>
+                          <option value={52}>Câu 52 · Điền chỗ trống</option>
                           <option value={53}>Câu 53 · Phân tích biểu đồ (200–300 chữ)</option>
                           <option value={54}>Câu 54 · Nghị luận (600–700 chữ)</option>
                         </select>
                       </Field>
-                      <Field label="Đoạn thông tin bổ sung (không bắt buộc)">
-                        <textarea rows={4} value={currentQuestion.writingInfo} onChange={(event) => updateQuestion(currentQuestionIndex, { writingInfo: event.target.value })} placeholder={currentQuestion.writingType === 53 ? "Tóm tắt biểu đồ hoặc bảng số liệu." : "Đoạn dẫn nhập, nếu có."} className={textareaClass} />
-                      </Field>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label="Số chữ tối thiểu"><input type="number" min="1" max="5000" value={currentQuestion.minCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { minCharacters: event.target.value === "" ? "" : Number(event.target.value) })} className={inputClass} /></Field>
-                        <Field label="Số chữ tối đa"><input type="number" min="1" max="5000" value={currentQuestion.maxCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { maxCharacters: event.target.value === "" ? "" : Number(event.target.value) })} className={inputClass} /></Field>
-                      </div>
-                      <Field label="Bài viết mẫu / Đáp án tham khảo (bắt buộc)"><textarea rows={10} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
-                      <Field label="Tiêu chí chấm điểm / Gợi ý từ vựng và ngữ pháp (không bắt buộc)"><textarea rows={5} value={currentQuestion.gradingCriteria} onChange={(event) => updateQuestion(currentQuestionIndex, { gradingCriteria: event.target.value })} className={textareaClass} /></Field>
+                      {[51, 52].includes(Number(currentQuestion.writingType)) ? (
+                        <>
+                          <Field label="Đề bài / Đoạn văn có chỗ trống (ㄱ), (ㄴ)"><textarea rows={7} value={currentQuestion.writingInfo} onChange={(event) => updateQuestion(currentQuestionIndex, { writingInfo: event.target.value })} className={textareaClass} /></Field>
+                          <Field label="Gợi ý / Đáp án tham khảo (ㄱ) & (ㄴ)"><textarea rows={4} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
+                          <p className="text-xs text-gray-500">Có thể thêm ảnh minh họa ở phần ảnh bên dưới.</p>
+                        </>
+                      ) : (
+                        <>
+                          <Field label="Đề bài"><textarea rows={4} value={currentQuestion.writingInfo} onChange={(event) => updateQuestion(currentQuestionIndex, { writingInfo: event.target.value })} placeholder="Thông tin, biểu đồ hoặc đoạn dẫn nhập." className={textareaClass} /></Field>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Số chữ tối thiểu"><input type="number" min="1" max="5000" value={currentQuestion.minCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { minCharacters: event.target.value === "" ? null : Number(event.target.value) })} className={inputClass} /></Field>
+                            <Field label="Số chữ tối đa"><input type="number" min="1" max="5000" value={currentQuestion.maxCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { maxCharacters: event.target.value === "" ? null : Number(event.target.value) })} className={inputClass} /></Field>
+                          </div>
+                          <Field label="Bài viết mẫu (không bắt buộc)"><textarea rows={8} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
+                          <Field label="Tiêu chí chấm điểm (không bắt buộc)"><textarea rows={5} value={currentQuestion.gradingCriteria} onChange={(event) => updateQuestion(currentQuestionIndex, { gradingCriteria: event.target.value })} className={textareaClass} /></Field>
+                        </>
+                      )}
                     </>
                   ) : currentQuestion.section === "listening" ? (
                     <Field label="Kịch bản bài nghe (được đọc bằng giọng đọc của trình duyệt)">
@@ -1453,9 +1577,9 @@ export default function AdminTopikEditor() {
                   <button
                     type="button"
                     onClick={() =>
-                      setCurrentQuestionIndex((index) => Math.max(0, index - 1))
+                      setCurrentQuestionIndex(activeQuestionEntries[activeQuestionPosition - 1]?.index ?? currentQuestionIndex)
                     }
-                    disabled={currentQuestionIndex === 0}
+                    disabled={activeQuestionPosition <= 0}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -1464,13 +1588,9 @@ export default function AdminTopikEditor() {
                   <button
                     type="button"
                     onClick={() =>
-                      setCurrentQuestionIndex((index) =>
-                        Math.min(form.questions.length - 1, index + 1),
-                      )
+                      setCurrentQuestionIndex(activeQuestionEntries[activeQuestionPosition + 1]?.index ?? currentQuestionIndex)
                     }
-                    disabled={
-                      currentQuestionIndex >= form.questions.length - 1
-                    }
+                    disabled={activeQuestionPosition >= activeQuestionEntries.length - 1}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Câu tiếp

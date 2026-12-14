@@ -229,7 +229,7 @@ export class TopikExamsService {
       (item) => item.id === questionId && item.section === TopikSection.WRITING,
     );
     if (!question) throw new NotFoundException('TOPIK_WRITING_QUESTION_NOT_FOUND');
-    if (question.writingType !== 53 && question.writingType !== 54) {
+    if (![51, 52, 53, 54].includes(question.writingType)) {
       throw new BadRequestException('TOPIK_WRITING_FIELDS_REQUIRED');
     }
 
@@ -243,7 +243,7 @@ export class TopikExamsService {
     }
 
     const result = await this.aiService.gradeWriting({
-      questionNumber: question.writingType as 53 | 54,
+      questionNumber: question.writingType as 51 | 52 | 53 | 54,
       promptText: [question.text, question.writingInfo].filter(Boolean).join('\n\n'),
       answerText: answer,
       modelEssay: question.modelEssay ?? undefined,

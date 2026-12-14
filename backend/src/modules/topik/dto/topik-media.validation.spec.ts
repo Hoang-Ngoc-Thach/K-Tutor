@@ -161,6 +161,22 @@ describe('TOPIK media DTO validation', () => {
     expect(await getValidationMessages(validExamWithSourceNumber)).toEqual([]);
   });
 
+  it.each([51, 52])('accepts writing question type %i without choice options', async (writingType) => {
+    const exam = {
+      ...validExam,
+      level: 'TOPIK II',
+      questions: [{
+        section: 'writing',
+        text: '',
+        writingType,
+        writingInfo: '',
+        options: [],
+        answerIndex: null,
+      }],
+    };
+    expect(await getValidationMessages(exam)).toEqual([]);
+  });
+
   it.each([0, 501, 1.5])('rejects source number %p', async (sourceNumber) => {
     const exam = {
       ...validExam,
