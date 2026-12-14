@@ -184,11 +184,12 @@ export default function TopikPdfScannerPane({
   }
 
   async function saveRegionImage() {
+    const targetQuestionId = currentQuestion?.id;
     return runAction(async (isCurrent) => {
       const blob = await new Promise((resolve) => cropCanvas().toBlob(resolve, "image/png"));
       if (!blob) throw new Error("Không thể tạo ảnh từ vùng đã chọn.");
       const uploaded = await uploadImage(new File([blob], `topik-question-${Date.now()}.png`, { type: "image/png" }));
-      if (isCurrent()) onApplyQuestionImage(uploaded);
+      if (isCurrent()) onApplyQuestionImage(targetQuestionId, uploaded);
       return "Đã lưu ảnh và gắn vào câu hỏi hiện tại.";
     });
   }
@@ -253,14 +254,17 @@ export default function TopikPdfScannerPane({
     });
   }
 
-  async function scanTranscript(region) {
+  async function scanTranscript() {
+    const targetQuestionId = currentQuestion?.id;
+    if (!targetQuestionId) return;
     return runAction(async (isCurrent) => {
-      const sourceCanvas = region ? cropCanvas() : canvasRef.current;
-      if (!sourceCanvas) throw new Error("Vui lòng mở tệp PDF trước.");
+      const sourceCanvas = cropCanvas();
       const imageBase64 = sourceCanvas.toDataURL("image/png").split(",")[1];
       const data = await parseTopikScriptsRequest({ pages: [{ imageBase64, mimeType: "image/png" }] });
-      const applied = isCurrent() ? onApplyScripts(data.scripts ?? []) : 0;
-      return applied > 0 ? `Đã ghép lời thoại vào ${applied} câu nghe.` : "";
+      const scriptText = (data.scripts ?? []).map((item) => item.script).filter(Boolean).join("\n\n").trim();
+      if (!scriptText) throw new Error("Không đọc được lời thoại từ vùng đã chọn.");
+      if (isCurrent()) onApplyScripts(targetQuestionId, scriptText);
+      return "Đã điền lời thoại vào câu hỏi hiện tại.";
     });
   }
 
@@ -295,10 +299,9 @@ export default function TopikPdfScannerPane({
         <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={scanRegion} className="rounded-xl bg-emerald-800 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Quét vùng vào câu hiện tại</button>
         <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={saveRegionImage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Lưu vùng thành ảnh câu hỏi</button>
         <button type="button" disabled={busy || rendering || !pageCount} onClick={scanPage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét cả trang</button>
-        {defaultSection === "listening" && <>
-          <button type="button" disabled={busy || rendering || !pageCount} onClick={() => scanTranscript(false)} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-900 disabled:opacity-50">Quét lời thoại trang này</button>
-          <button type="button" disabled={busy || rendering || !pageCount} onClick={() => scanTranscript(true)} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-900 disabled:opacity-50">Quét vùng lời thoại</button>
-        </>}
+        {defaultSection === "listening" && (
+          <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={scanTranscript} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-900 disabled:opacity-50">Quét vùng lời thoại</button>
+        )}
         <label className="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-semibold">PDF đáp án
           <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy} onChange={(event) => importTextPdf(event.target.files?.[0])} />
         </label>

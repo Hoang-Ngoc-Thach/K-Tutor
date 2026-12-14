@@ -376,9 +376,9 @@ export default function AdminTopikEditor() {
     markChanged();
   }
 
-  function applyScannedImage(uploaded) {
-    if (!currentQuestion) return;
-    updateQuestionById(currentQuestion.id, {
+  function applyScannedImage(targetQuestionId, uploaded) {
+    if (!targetQuestionId) return;
+    updateQuestionById(targetQuestionId, {
       imageUrl: uploaded.url,
       imagePublicId: uploaded.publicId,
     });
@@ -519,8 +519,9 @@ export default function AdminTopikEditor() {
     return applyParsedQuestionValues(answers, "answerIndex", "đáp án", targetSection);
   }
 
-  function applyScannedScripts(scripts) {
-    return applyParsedQuestionValues(scripts, "script", "lời thoại");
+  function applyScannedScripts(targetQuestionId, scriptText) {
+    if (!targetQuestionId || !scriptText) return;
+    updateQuestionById(targetQuestionId, { script: scriptText });
   }
 
   async function handleUpload(kind, file, questionId = null) {
