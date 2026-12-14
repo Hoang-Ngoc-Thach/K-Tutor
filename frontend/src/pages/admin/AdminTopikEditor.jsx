@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Plus,
   Save,
@@ -171,6 +173,7 @@ export default function AdminTopikEditor() {
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [questionListExpanded, setQuestionListExpanded] = useState(true);
   const [step, setStep] = useState(examId ? 2 : 1);
   const [activeSection, setActiveSection] = useState("listening");
   const [examInfoOpen, setExamInfoOpen] = useState(false);
@@ -1144,12 +1147,17 @@ export default function AdminTopikEditor() {
                 <h2 className="text-sm font-bold text-gray-900">
                   Danh sách câu hỏi
                 </h2>
-                <span className="rounded-lg bg-gray-100 px-2 py-1 text-[10px] font-bold text-gray-500">
-                  {form.questions.length}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-gray-100 px-2 py-1 text-[10px] font-bold text-gray-500">
+                    {form.questions.length}
+                  </span>
+                  <button type="button" onClick={() => setQuestionListExpanded((expanded) => !expanded)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-gray-500 hover:bg-gray-100">
+                    {questionListExpanded ? <><ChevronUp className="h-3.5 w-3.5" />Thu gọn</> : <><ChevronDown className="h-3.5 w-3.5" />Mở rộng</>}
+                  </button>
+                </div>
               </div>
 
-              <div className="space-y-4">
+              {questionListExpanded && <div className="space-y-4">
                 {questionsBySection.filter((section) => section.value === activeSection).map((section) => (
                   <section key={section.value}>
                     <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wide text-gray-400">
@@ -1159,8 +1167,12 @@ export default function AdminTopikEditor() {
                       <p className="text-xs text-gray-400">Chưa có câu hỏi.</p>
                     ) : (
                       <div className="grid grid-cols-4 gap-2">
-                        {section.questions.map(({ index }) => {
+                        {section.questions.map(({ question, index }, questionPosition) => {
                           const isCurrent = currentQuestionIndex === index;
+                          const writingType = Number(question.writingType);
+                          const displayNumber = section.value === "writing"
+                            ? ([51, 52, 53, 54].includes(writingType) ? writingType : 51 + questionPosition)
+                            : questionPosition + 1;
                           const hasErrors =
                             (validation?.questionErrors[index]?.length ?? 0) >
                             0;
@@ -1169,7 +1181,7 @@ export default function AdminTopikEditor() {
                               key={form.questions[index].id}
                               type="button"
                               onClick={() => setCurrentQuestionIndex(index)}
-                              aria-label={`Câu ${index + 1}, ${section.label}${
+                              aria-label={`Câu ${displayNumber}, ${section.label}${
                                 hasErrors ? ", có lỗi" : ""
                               }`}
                               aria-current={isCurrent ? "step" : undefined}
@@ -1182,7 +1194,7 @@ export default function AdminTopikEditor() {
                                     : "border-gray-200 bg-white text-gray-600 hover:border-emerald-300 hover:text-emerald-800"
                               } ${isCurrent && hasErrors ? "ring-2 ring-emerald-500 ring-offset-1" : ""}`}
                             >
-                              {index + 1}
+                              {displayNumber}
                               {hasErrors && (
                                 <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500" />
                               )}
@@ -1193,7 +1205,7 @@ export default function AdminTopikEditor() {
                     )}
                   </section>
                 ))}
-              </div>
+              </div>}
 
               <button
                 type="button"
@@ -1215,7 +1227,11 @@ export default function AdminTopikEditor() {
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                      Câu {activeQuestionPosition + 1} / {activeQuestionEntries.length} · Tổng {form.questions.length}
+                      Câu {currentQuestion.section === "writing"
+                        ? ([51, 52, 53, 54].includes(Number(currentQuestion.writingType))
+                          ? Number(currentQuestion.writingType)
+                          : 51 + activeQuestionPosition)
+                        : activeQuestionPosition + 1} · {sectionLabel(currentQuestion.section)}
                     </p>
                     <h2 className="mt-1 text-lg font-bold text-gray-900">
                       Nội dung câu hỏi
