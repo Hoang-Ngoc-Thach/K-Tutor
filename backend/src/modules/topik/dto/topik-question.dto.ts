@@ -27,6 +27,11 @@ import {
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
+const toOptionalInt = ({ value }: { value: unknown }) => {
+  if (value === null || value === undefined || value === '') return null;
+  return Number(value);
+};
+
 const transformAudioTime = ({ value }: { value: unknown }) => {
   if (value === null || value === '') return null;
 
@@ -51,7 +56,7 @@ const transformAudioTime = ({ value }: { value: unknown }) => {
 
 export class TopikQuestionDto {
   @IsOptional()
-  @Type(() => Number)
+  @Transform(toOptionalInt)
   @IsInt()
   @Min(1)
   @Max(500)
@@ -61,7 +66,7 @@ export class TopikQuestionDto {
   section: TopikSection;
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(toOptionalInt)
   @IsIn([53, 54])
   writingType?: 53 | 54 | null;
 
@@ -72,14 +77,14 @@ export class TopikQuestionDto {
   writingInfo?: string;
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(toOptionalInt)
   @IsInt()
   @Min(1)
   @Max(5000)
   minCharacters?: number | null;
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(toOptionalInt)
   @IsInt()
   @Min(1)
   @Max(5000)
@@ -88,7 +93,6 @@ export class TopikQuestionDto {
   @IsOptional()
   @Transform(trim)
   @IsString()
-  @IsNotEmpty()
   @MaxLength(10000)
   modelEssay?: string;
 
@@ -98,11 +102,11 @@ export class TopikQuestionDto {
   @MaxLength(5000)
   gradingCriteria?: string;
 
+  @IsOptional()
   @Transform(trim)
   @IsString()
-  @IsNotEmpty()
   @MaxLength(1000)
-  text: string;
+  text?: string;
 
   @IsOptional()
   @Transform(trim)
@@ -118,6 +122,7 @@ export class TopikQuestionDto {
   script?: string;
 
   @ValidateIf((question: TopikQuestionDto) => question.section !== TopikSection.WRITING)
+  @IsOptional()
   @IsArray()
   @ArrayMinSize(4)
   @ArrayMaxSize(4)
@@ -127,7 +132,6 @@ export class TopikQuestionDto {
       : value,
   )
   @IsString({ each: true })
-  @IsNotEmpty({ each: true })
   @MaxLength(300, { each: true })
   options?: string[];
 

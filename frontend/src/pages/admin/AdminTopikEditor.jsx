@@ -367,16 +367,19 @@ export default function AdminTopikEditor() {
       return 0;
     }
 
+    const scopedItems = field === "script"
+      ? items
+      : items.filter((item) => !item.section || !targetSection || item.section === targetSection);
     const patchByQuestionId = new Map();
     const consumedItems = new Set();
     const ambiguousQuestionIds = new Set();
     const warnings = [];
-    const sourceNumbers = [...new Set(items
+    const sourceNumbers = [...new Set(scopedItems
       .map((item) => item.questionNumber)
       .filter((number) => Number.isInteger(number) && number > 0))];
 
     sourceNumbers.forEach((sourceNumber) => {
-      const itemIndexes = items
+      const itemIndexes = scopedItems
         .map((item, index) => ({ item, index }))
         .filter(({ item }) => item.questionNumber === sourceNumber)
         .map(({ index }) => index);
@@ -392,12 +395,12 @@ export default function AdminTopikEditor() {
       if (questionMatches.length === 1 && itemIndexes.length === 1) {
         const question = questionMatches[0];
         const itemIndex = itemIndexes[0];
-        patchByQuestionId.set(question.id, { [field]: items[itemIndex][field] });
+        patchByQuestionId.set(question.id, { [field]: scopedItems[itemIndex][field] });
         consumedItems.add(itemIndex);
       }
     });
 
-    const unmatchedItemIndexes = items
+    const unmatchedItemIndexes = scopedItems
       .map((_, index) => index)
       .filter((index) => !consumedItems.has(index));
     const unmatchedQuestions = targetQuestions.filter((question) =>
@@ -422,7 +425,7 @@ export default function AdminTopikEditor() {
         if (confirmed) {
           unmatchedItemIndexes.forEach((itemIndex, position) => {
             const question = fallbackQuestions[position];
-            if (question) patchByQuestionId.set(question.id, { [field]: items[itemIndex][field] });
+            if (question) patchByQuestionId.set(question.id, { [field]: scopedItems[itemIndex][field] });
           });
           if (unmatchedItemIndexes.length > fallbackQuestions.length) {
             warnings.push(`Một số ${label} chưa được ghép. Hãy đặt “Số câu gốc (PDF)” cho các câu còn lại.`);
@@ -641,12 +644,14 @@ export default function AdminTopikEditor() {
         imagePublicId: question.imagePublicId || null,
         audioStartSec:
           question.section === "listening" &&
-          String(question.audioStartSec ?? "").trim() !== ""
+          String(question.audioStartSec ?? "").trim() !== "" &&
+          !(Number(question.audioStartSec) === 0 && Number(question.audioEndSec ?? 0) === 0)
             ? Number(question.audioStartSec)
             : null,
         audioEndSec:
           question.section === "listening" &&
-          String(question.audioEndSec ?? "").trim() !== ""
+          String(question.audioEndSec ?? "").trim() !== "" &&
+          Number(question.audioEndSec) > 0
             ? Number(question.audioEndSec)
             : null,
         category: (question.category ?? "").trim(),

@@ -24,7 +24,7 @@ export class IsAllowedTopikMediaUrlConstraint implements ValidatorConstraintInte
 
     return (
       url.protocol === 'http:' &&
-      process.env.NODE_ENV === 'development' &&
+      process.env.NODE_ENV !== 'production' &&
       (process.env.STORAGE_DRIVER || 'local') === 'local'
     );
   }
