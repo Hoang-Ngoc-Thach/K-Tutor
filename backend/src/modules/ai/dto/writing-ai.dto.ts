@@ -4,8 +4,8 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber,
 
 export class GradeWritingDto {
   @Transform(({ value }) => Number(value))
-  @IsIn([53, 54])
-  questionNumber: 53 | 54;
+  @IsIn([51, 52, 53, 54])
+  questionNumber: 51 | 52 | 53 | 54;
 
   @IsString()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))

@@ -79,7 +79,8 @@ export class TopikExamsService {
 
   async create(dto: CreateTopikExamDto): Promise<TopikExam> {
     await this.assertTitleAvailable(dto.title);
-    this.assertQuestionsValid(dto.questions, dto.level);
+    const status = dto.status ?? TopikExamStatus.DRAFT;
+    this.assertQuestionsValid(dto.questions, dto.level, status);
 
     const exam = this.examsRepo.create({
       title: dto.title,
@@ -123,8 +124,17 @@ export class TopikExamsService {
     if (dto.audioPublicId !== undefined) {
       exam.audioPublicId = dto.audioPublicId || null;
     }
+    const nextLevel = dto.level ?? exam.level;
+    const nextStatus = dto.status ?? exam.status;
     if (dto.questions !== undefined) {
-      this.assertQuestionsValid(dto.questions, dto.level ?? exam.level);
+      this.assertQuestionsValid(dto.questions, nextLevel, nextStatus);
+    } else if (nextStatus === TopikExamStatus.PUBLISHED) {
+      const existing = await this.findOneForAdmin(id);
+      this.assertQuestionsValid(
+        existing.questions as unknown as TopikQuestionDto[],
+        nextLevel,
+        nextStatus,
+      );
     }
 
     // Exam fields and the replaced questions are saved together or not at all.
@@ -219,7 +229,7 @@ export class TopikExamsService {
       (item) => item.id === questionId && item.section === TopikSection.WRITING,
     );
     if (!question) throw new NotFoundException('TOPIK_WRITING_QUESTION_NOT_FOUND');
-    if (question.writingType !== 53 && question.writingType !== 54) {
+    if (![51, 52, 53, 54].includes(question.writingType)) {
       throw new BadRequestException('TOPIK_WRITING_FIELDS_REQUIRED');
     }
 
@@ -233,7 +243,7 @@ export class TopikExamsService {
     }
 
     const result = await this.aiService.gradeWriting({
-      questionNumber: question.writingType as 53 | 54,
+      questionNumber: question.writingType as 51 | 52 | 53 | 54,
       promptText: [question.text, question.writingInfo].filter(Boolean).join('\n\n'),
       answerText: answer,
       modelEssay: question.modelEssay ?? undefined,
@@ -291,7 +301,7 @@ export class TopikExamsService {
     const isWriting = question.section === TopikSection.WRITING;
     return {
       section: question.section,
-      text: question.text,
+      text: question.text ?? '',
       passage: question.passage || null,
       script: isListening ? question.script || null : null,
       options: isWriting ? [] : question.options ?? [],
@@ -313,32 +323,23 @@ export class TopikExamsService {
     };
   }
 
-  private assertQuestionsValid(questions: TopikQuestionDto[], level: string): void {
+  private assertQuestionsValid(
+    questions: TopikQuestionDto[],
+    level: string,
+    _status: TopikExamStatus = TopikExamStatus.DRAFT,
+  ): void {
     for (const question of questions) {
       if (question.section === TopikSection.WRITING) {
         if (level !== 'TOPIK II') {
           throw new BadRequestException('TOPIK_WRITING_REQUIRES_TOPIK_II');
         }
-        if (!question.writingType || !question.modelEssay?.trim()) {
-          throw new BadRequestException('TOPIK_WRITING_FIELDS_REQUIRED');
-        }
         if (
-          question.minCharacters == null ||
-          question.maxCharacters == null ||
+          question.minCharacters != null &&
+          question.maxCharacters != null &&
           question.minCharacters > question.maxCharacters
         ) {
           throw new BadRequestException('TOPIK_WRITING_LENGTH_INVALID');
         }
-        continue;
-      }
-      if (!question.options || question.options.length !== 4 || question.answerIndex == null) {
-        throw new BadRequestException('TOPIK_OPTIONS_REQUIRED');
-      }
-      if (new Set(question.options).size !== question.options.length) {
-        throw new BadRequestException('TOPIK_OPTIONS_DUPLICATED');
-      }
-      if (question.section === TopikSection.LISTENING && !question.script) {
-        throw new BadRequestException('TOPIK_LISTENING_SCRIPT_REQUIRED');
       }
     }
   }

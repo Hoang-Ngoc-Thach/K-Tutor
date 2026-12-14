@@ -56,6 +56,7 @@ export function validateTopikExam(exam, audioDurationSec = null) {
   const errors = [];
   const questions = Array.isArray(exam.questions) ? exam.questions : [];
   const questionErrors = questions.map(() => []);
+  const isPublished = false;
 
   if (!String(exam.title ?? "").trim()) {
     errors.push({ message: "Vui lòng nhập tên đề thi.", questionIndex: null });
@@ -100,7 +101,7 @@ export function validateTopikExam(exam, audioDurationSec = null) {
       errors.push({ message: error, questionIndex: index });
     };
 
-    if (!String(question.text ?? "").trim()) {
+    if (isPublished && !String(question.text ?? "").trim()) {
       addQuestionError("chưa nhập nội dung câu hỏi.");
     }
 
@@ -116,36 +117,34 @@ export function validateTopikExam(exam, audioDurationSec = null) {
       if (exam.level !== "TOPIK II") {
         addQuestionError("phần Viết chỉ dùng cho đề TOPIK II.");
       }
-      if (![53, 54].includes(Number(question.writingType))) {
-        addQuestionError("vui lòng chọn câu viết 53 hoặc 54.");
-      }
-      if (!String(question.modelEssay ?? "").trim()) {
-        addQuestionError("chưa nhập bài viết mẫu.");
+      if (isPublished && ![51, 52, 53, 54].includes(Number(question.writingType))) {
+        addQuestionError("vui lòng chọn câu viết từ 51 đến 54.");
       }
       const minCharacters = Number(question.minCharacters);
       const maxCharacters = Number(question.maxCharacters);
-      if (!Number.isInteger(minCharacters) || minCharacters < 1) {
+      if (isPublished && [53, 54].includes(Number(question.writingType)) && (!Number.isInteger(minCharacters) || minCharacters < 1)) {
         addQuestionError("số chữ tối thiểu phải là số nguyên dương.");
       }
-      if (!Number.isInteger(maxCharacters) || maxCharacters < minCharacters) {
+      if (isPublished && [53, 54].includes(Number(question.writingType)) && (!Number.isInteger(maxCharacters) || maxCharacters < minCharacters)) {
         addQuestionError("số chữ tối đa phải lớn hơn hoặc bằng số chữ tối thiểu.");
       }
       return;
     }
 
     const options = Array.isArray(question.options) ? question.options : [];
-    if (options.some((option) => !String(option ?? "").trim())) {
+    if (isPublished && options.some((option) => !String(option ?? "").trim())) {
       addQuestionError("cần nhập đủ 4 đáp án.");
     }
 
     const uniqueOptions = new Set(
       options.map((option) => String(option ?? "").trim()),
     );
-    if (uniqueOptions.size < options.length) {
+    if (isPublished && uniqueOptions.size < options.length) {
       addQuestionError("các đáp án không được trùng nhau.");
     }
 
     if (
+      isPublished &&
       question.section === "listening" &&
       !String(question.script ?? "").trim()
     ) {

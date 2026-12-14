@@ -10,8 +10,13 @@ describe('Writing AI DTOs', () => {
     expect(await validate(dto)).toHaveLength(0);
   });
 
+  it.each([51, 52])('accepts short-answer writing question %i', async (questionNumber) => {
+    const dto = plainToInstance(GradeWritingDto, { questionNumber, promptText: 'Prompt', answerText: '(ㄱ) 첫 답\n(ㄴ) 둘째 답' });
+    expect(await validate(dto)).toHaveLength(0);
+  });
+
   it('rejects unsupported question numbers and oversized answers', async () => {
-    const dto = plainToInstance(GradeWritingDto, { questionNumber: 52, promptText: 'Prompt', answerText: 'x'.repeat(3001) });
+    const dto = plainToInstance(GradeWritingDto, { questionNumber: 55, promptText: 'Prompt', answerText: 'x'.repeat(3001) });
     expect(await validate(dto)).not.toHaveLength(0);
   });
 

@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class OcrTopikQuestionDto {
   @IsString()
@@ -13,6 +13,10 @@ export class OcrTopikQuestionDto {
   mode: string;
 
   @IsOptional()
-  @IsIn(['reading', 'listening'])
+  @IsIn(['reading', 'listening', 'writing'])
   defaultSection?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  strictSection?: boolean;
 }

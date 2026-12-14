@@ -1,7 +1,8 @@
-import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 
 @Injectable()
 export class GeminiService {
+  private readonly logger = new Logger(GeminiService.name);
   async generateJson(prompt: string): Promise<Record<string, unknown>> {
     return this.generateJsonWithParts([{ text: prompt }]);
   }
@@ -24,12 +25,22 @@ export class GeminiService {
           },
           body: JSON.stringify({
             contents: [{ parts }],
-            generationConfig: { responseMimeType: 'application/json' },
+            generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 },
           }),
         },
       );
-      if (!response.ok) throw new Error('Gemini API returned an error');
-      const payload = await response.json();
+      if (!response.ok) {
+        const body = (await response.text()).slice(0, 1000);
+        this.logger.error(`Gemini HTTP ${response.status}: ${body}`);
+        throw new Error(`Gemini HTTP ${response.status}`);
+      }
+      let payload: any;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        this.logger.error(`Gemini response JSON parse failed: ${error instanceof Error ? error.message : String(error)}`);
+        throw error;
+      }
       const output = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (typeof output !== 'string') throw new Error('Gemini response was empty');
       const parsed = JSON.parse(output);
@@ -37,7 +48,10 @@ export class GeminiService {
         throw new Error('Gemini response was not a JSON object');
       }
       return parsed;
-    } catch {
+    } catch (error) {
+      if (!(error instanceof Error && error.message.startsWith('Gemini HTTP '))) {
+        this.logger.error(`Gemini request failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
       throw new BadGatewayException('AI_SERVICE_FAILED');
     }
   }

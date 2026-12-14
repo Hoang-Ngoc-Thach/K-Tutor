@@ -17,6 +17,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 export default function TopikPdfScannerPane({
   currentQuestion,
   defaultSection,
+  strictSection = false,
   onApplySingleQuestion,
   onApplyQuestionImage,
   onImportPageQuestions,
@@ -30,6 +31,11 @@ export default function TopikPdfScannerPane({
   const renderRef = useRef(0);
   const renderingTaskRef = useRef(null);
   const pdfRef = useRef(null);
+  const transcriptPdfRef = useRef(null);
+  const examPdfRef = useRef(null);
+  const transcriptPageRef = useRef(1);
+  const examPageRef = useRef(1);
+  const [documentMode, setDocumentMode] = useState("exam");
   const [pageNumber, setPageNumber] = useState(1);
   const [pageCount, setPageCount] = useState(0);
   const [zoom, setZoom] = useState(1.25);
@@ -47,7 +53,8 @@ export default function TopikPdfScannerPane({
       pdfLoadSessionRef.current += 1;
       actionSessionRef.current += 1;
       renderingTaskRef.current?.cancel();
-      pdfRef.current?.destroy();
+      examPdfRef.current?.destroy();
+      transcriptPdfRef.current?.destroy();
     };
   }, []);
 
@@ -73,7 +80,7 @@ export default function TopikPdfScannerPane({
     }
   }
 
-  async function loadPdf(file) {
+  async function loadPdf(file, mode = "exam") {
     setError("");
     setMessage("");
     if (!file) return;
@@ -87,8 +94,17 @@ export default function TopikPdfScannerPane({
         await pdf.destroy();
         return;
       }
-      pdfRef.current?.destroy();
+      if (mode === "transcript") {
+        transcriptPdfRef.current?.destroy();
+        transcriptPdfRef.current = pdf;
+        transcriptPageRef.current = 1;
+      } else {
+        examPdfRef.current?.destroy();
+        examPdfRef.current = pdf;
+        examPageRef.current = 1;
+      }
       pdfRef.current = pdf;
+      setDocumentMode(mode);
       setPageNumber(1);
       setPageCount(pdf.numPages);
       await renderPage(pdf, 1, zoom, loadId);
@@ -103,6 +119,8 @@ export default function TopikPdfScannerPane({
   async function changePage(next) {
     if (!pdfRef.current || next < 1 || next > pageCount) return;
     setPageNumber(next);
+    if (documentMode === "transcript") transcriptPageRef.current = next;
+    else examPageRef.current = next;
     try { await renderPage(pdfRef.current, next); } catch {
       if (mountedRef.current) setError("Không thể hiển thị trang PDF.");
     }
@@ -176,7 +194,7 @@ export default function TopikPdfScannerPane({
     const targetQuestionId = currentQuestion?.id;
     return runAction(async (isCurrent) => {
       const imageBase64 = cropCanvas().toDataURL("image/png").split(",")[1];
-      const data = await ocrTopikQuestionRequest({ imageBase64, mimeType: "image/png", mode: "single", defaultSection });
+      const data = await ocrTopikQuestionRequest({ imageBase64, mimeType: "image/png", mode: "single", defaultSection, strictSection });
       if (isCurrent()) onApplySingleQuestion(targetQuestionId, data.questions?.[0]);
       return "Đã điền dữ liệu vào câu hỏi hiện tại.";
     });
@@ -196,7 +214,7 @@ export default function TopikPdfScannerPane({
     return runAction(async (isCurrent) => {
       if (!canvasRef.current) throw new Error("Vui lòng mở tệp đề thi PDF trước.");
       const imageBase64 = canvasRef.current.toDataURL("image/png").split(",")[1];
-      const data = await ocrTopikQuestionRequest({ imageBase64, mimeType: "image/png", mode: "page", defaultSection });
+      const data = await ocrTopikQuestionRequest({ imageBase64, mimeType: "image/png", mode: "page", defaultSection, strictSection });
       if (isCurrent()) onImportPageQuestions(data.questions ?? []);
       return `Đã nhập ${data.questions?.length ?? 0} câu từ trang hiện tại.`;
     });
@@ -236,7 +254,7 @@ export default function TopikPdfScannerPane({
     }
   }
 
-  async function importTextPdf(file, type) {
+  async function importTextPdf(file) {
     if (!file) return;
     return runAction(async (isCurrent) => {
       const text = await extractText(file);
@@ -244,14 +262,38 @@ export default function TopikPdfScannerPane({
       if (!payload.text && (!payload.pages || payload.pages.length === 0)) {
         throw new Error("Không đọc được nội dung từ tệp PDF.");
       }
-      if (type === "answers") {
-        const data = await parseTopikAnswersRequest(payload);
-        const applied = isCurrent()
-          ? onApplyAnswers(data.answers ?? [], defaultSection)
-          : 0;
-        return applied > 0 ? `Đã ghép ${applied} đáp án vào câu hỏi.` : "";
-      }
-      const data = await parseTopikScriptsRequest(payload);
+      const data = await parseTopikAnswersRequest(payload);
+      const applied = isCurrent()
+        ? onApplyAnswers(data.answers ?? [], defaultSection)
+        : 0;
+      return applied > 0 ? `Đã ghép ${applied} đáp án vào câu hỏi.` : "";
+    });
+  }
+
+  async function switchDocumentMode(mode) {
+    const pdf = mode === "transcript" ? transcriptPdfRef.current : examPdfRef.current;
+    setDocumentMode(mode);
+    if (!pdf) {
+      setPageNumber(1);
+      setPageCount(0);
+      setSelection(null);
+      return;
+    }
+    pdfRef.current = pdf;
+    const page = mode === "transcript" ? transcriptPageRef.current : examPageRef.current;
+    setPageNumber(page);
+    setPageCount(pdf.numPages);
+    try { await renderPage(pdf, page); } catch {
+      if (mountedRef.current) setError("Không thể hiển thị trang PDF.");
+    }
+  }
+
+  async function scanTranscript(region) {
+    return runAction(async (isCurrent) => {
+      const sourceCanvas = region ? cropCanvas() : canvasRef.current;
+      if (!sourceCanvas) throw new Error("Vui lòng mở PDF lời thoại trước.");
+      const imageBase64 = sourceCanvas.toDataURL("image/png").split(",")[1];
+      const data = await parseTopikScriptsRequest({ pages: [{ imageBase64, mimeType: "image/png" }] });
       const applied = isCurrent() ? onApplyScripts(data.scripts ?? []) : 0;
       return applied > 0 ? `Đã ghép lời thoại vào ${applied} câu nghe.` : "";
     });
@@ -268,8 +310,11 @@ export default function TopikPdfScannerPane({
         <h2 className="text-sm font-bold text-gray-900">Công cụ quét PDF TOPIK</h2>
         <p className="mt-1 text-xs text-gray-500">Kéo chuột trên trang để chọn câu hỏi hoặc hình minh họa.</p>
       </div>
-      <label className="block text-xs font-semibold text-gray-700">Tệp đề thi PDF
-        <input type="file" accept="application/pdf" onChange={(event) => loadPdf(event.target.files?.[0])} className="mt-2 block w-full text-xs" />
+      {defaultSection === "listening" && <div className="flex gap-2">
+        <button type="button" onClick={() => switchDocumentMode(documentMode === "transcript" ? "exam" : "transcript")} className="rounded-lg border px-3 py-2 text-xs font-semibold">{documentMode === "transcript" ? "Quay lại PDF đề" : "Mở PDF lời thoại"}</button>
+      </div>}
+      <label className="block text-xs font-semibold text-gray-700">{documentMode === "transcript" ? "PDF lời thoại (Transcript)" : "PDF đề thi"}
+        <input type="file" accept="application/pdf,.pdf" onChange={(event) => loadPdf(event.target.files?.[0], documentMode)} className="mt-2 block w-full text-xs" />
       </label>
       <div className="flex items-center justify-between gap-2">
         <button type="button" disabled={pageNumber <= 1} onClick={() => changePage(pageNumber - 1)} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Trang trước</button>
@@ -285,15 +330,17 @@ export default function TopikPdfScannerPane({
         </div>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <button type="button" disabled={busy || rendering || !pageCount} onClick={scanRegion} className="rounded-xl bg-emerald-800 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Quét vùng vào câu hiện tại</button>
-        <button type="button" disabled={busy || rendering || !pageCount} onClick={saveRegionImage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Lưu vùng thành ảnh câu hỏi</button>
-        <button type="button" disabled={busy || rendering || !pageCount} onClick={scanPage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét cả trang</button>
-        <label className="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-semibold">Nhập PDF đáp án
-          <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy} onChange={(event) => importTextPdf(event.target.files?.[0], "answers")} />
-        </label>
-        <label className="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-semibold sm:col-span-2">Nhập PDF lời thoại
-          <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy} onChange={(event) => importTextPdf(event.target.files?.[0], "scripts")} />
-        </label>
+        {documentMode === "transcript" ? <>
+          <button type="button" disabled={busy || rendering || !pageCount} onClick={() => scanTranscript(true)} className="rounded-xl bg-emerald-800 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Quét vùng lời thoại</button>
+          <button type="button" disabled={busy || rendering || !pageCount} onClick={() => scanTranscript(false)} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét lời thoại trang này</button>
+        </> : <>
+          <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={scanRegion} className="rounded-xl bg-emerald-800 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Quét vùng vào câu hiện tại</button>
+          <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={saveRegionImage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Lưu vùng thành ảnh câu hỏi</button>
+          <button type="button" disabled={busy || rendering || !pageCount} onClick={scanPage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét cả trang</button>
+        </>}
+        {documentMode === "exam" && <label className="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-semibold">PDF đáp án
+          <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy} onChange={(event) => importTextPdf(event.target.files?.[0])} />
+        </label>}
       </div>
       {busy && <p role="status" className="text-xs text-emerald-800">Đang quét...</p>}
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
