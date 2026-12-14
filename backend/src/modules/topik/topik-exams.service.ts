@@ -244,7 +244,7 @@ export class TopikExamsService {
 
     const result = await this.aiService.gradeWriting({
       questionNumber: question.writingType as 51 | 52 | 53 | 54,
-      promptText: [question.text, question.writingInfo].filter(Boolean).join('\n\n'),
+      promptText: [question.text, question.writingInfo].filter((value) => value?.trim()).join('\n\n') || `TOPIK II Writing Question ${question.writingType}`,
       answerText: answer,
       modelEssay: question.modelEssay ?? undefined,
       gradingCriteria: question.gradingCriteria ?? undefined,
