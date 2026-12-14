@@ -215,19 +215,43 @@ export default function TopikPdfScannerPane({
     } finally { await pdf.destroy(); }
   }
 
+  async function renderPdfPagesAsImages(file, maxPages = 10) {
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    try {
+      const count = Math.min(pdf.numPages, maxPages);
+      const images = [];
+      for (let index = 1; index <= count; index += 1) {
+        const page = await pdf.getPage(index);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        const imageBase64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+        images.push({ imageBase64, mimeType: "image/jpeg" });
+      }
+      return images;
+    } finally {
+      await pdf.destroy();
+    }
+  }
+
   async function importTextPdf(file, type) {
     if (!file) return;
     return runAction(async (isCurrent) => {
       const text = await extractText(file);
-      if (!text) throw new Error("PDF không có lớp văn bản để trích xuất.");
+      const payload = text ? { text } : { pages: await renderPdfPagesAsImages(file) };
+      if (!payload.text && (!payload.pages || payload.pages.length === 0)) {
+        throw new Error("Không đọc được nội dung từ tệp PDF.");
+      }
       if (type === "answers") {
-        const data = await parseTopikAnswersRequest(text);
+        const data = await parseTopikAnswersRequest(payload);
         const applied = isCurrent()
           ? onApplyAnswers(data.answers ?? [], defaultSection)
           : 0;
         return applied > 0 ? `Đã ghép ${applied} đáp án vào câu hỏi.` : "";
       }
-      const data = await parseTopikScriptsRequest(text);
+      const data = await parseTopikScriptsRequest(payload);
       const applied = isCurrent() ? onApplyScripts(data.scripts ?? []) : 0;
       return applied > 0 ? `Đã ghép lời thoại vào ${applied} câu nghe.` : "";
     });

@@ -88,21 +88,36 @@ export class AiService {
     }
   }
 
-  async parseTopikAnswers(text: string) {
-    const generated = await this.geminiService.generateJson(`Extract numbered answer keys from this TOPIK answer key text. Return JSON {"answers":[{"questionNumber":1,"answerIndex":0}]}. questionNumber is 1-based and answerIndex maps A/①/1 to 0, B/②/2 to 1, C/③/3 to 2, D/④/4 to 3. Ignore unreadable entries. Text: ${JSON.stringify(text)}`);
+  async parseTopikAnswers(dto: { text?: string; pages?: Array<{ imageBase64: string; mimeType: string }> }) {
+    const basePrompt = 'Extract numbered multiple-choice answer keys from this TOPIK answer key. Return JSON {"answers":[{"questionNumber":1,"answerIndex":0,"section":"listening"}]}. questionNumber is 1-based, answerIndex maps A/①/1 to 0, B/②/2 to 1, C/③/3 to 2, D/④/4 to 3, and section is "listening" (듣기) or "reading" (읽기) if indicated, otherwise null. Ignore writing/open-ended answers (51-54) and unreadable entries.';
+    const parts = dto.pages?.length
+      ? [
+          ...dto.pages.map((page) => ({ inlineData: { mimeType: page.mimeType, data: page.imageBase64 } })),
+          { text: basePrompt },
+        ]
+      : [{ text: `${basePrompt} Text: ${JSON.stringify(dto.text ?? '')}` }];
+    const generated = await this.geminiService.generateJsonWithParts(parts);
     if (!Array.isArray(generated.answers)) throw new BadGatewayException('AI_SERVICE_FAILED');
     return {
       answers: generated.answers
         .map((item: any) => ({
           questionNumber: this.toFiniteNumber(item?.questionNumber),
           answerIndex: this.toFiniteNumber(item?.answerIndex),
+          section: item?.section === 'listening' || item?.section === 'reading' ? item.section : undefined,
         }))
         .filter((item) => Number.isInteger(item.questionNumber) && item.questionNumber >= 1 && Number.isInteger(item.answerIndex) && item.answerIndex >= 0 && item.answerIndex <= 3),
     };
   }
 
-  async parseTopikScripts(text: string) {
-    const generated = await this.geminiService.generateJson(`Extract listening transcripts by question number from this TOPIK transcript text. Return JSON {"scripts":[{"questionNumber":1,"script":"..."}]}. questionNumber is 1-based; preserve Korean wording. Text: ${JSON.stringify(text)}`);
+  async parseTopikScripts(dto: { text?: string; pages?: Array<{ imageBase64: string; mimeType: string }> }) {
+    const basePrompt = 'Extract listening transcripts by question number from this TOPIK transcript. Return JSON {"scripts":[{"questionNumber":1,"script":"..."}]}. questionNumber is 1-based; preserve Korean wording.';
+    const parts = dto.pages?.length
+      ? [
+          ...dto.pages.map((page) => ({ inlineData: { mimeType: page.mimeType, data: page.imageBase64 } })),
+          { text: basePrompt },
+        ]
+      : [{ text: `${basePrompt} Text: ${JSON.stringify(dto.text ?? '')}` }];
+    const generated = await this.geminiService.generateJsonWithParts(parts);
     if (!Array.isArray(generated.scripts)) throw new BadGatewayException('AI_SERVICE_FAILED');
     return {
       scripts: generated.scripts

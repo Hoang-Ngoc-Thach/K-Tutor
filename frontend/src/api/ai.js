@@ -8,12 +8,14 @@ export function ocrTopikQuestionRequest(body) {
   return apiFetch("/ai/topik/ocr-question", { method: "POST", body });
 }
 
-export function parseTopikAnswersRequest(text) {
-  return apiFetch("/ai/topik/parse-answers", { method: "POST", body: { text } });
+export function parseTopikAnswersRequest(payload) {
+  const body = typeof payload === "string" ? { text: payload } : payload;
+  return apiFetch("/ai/topik/parse-answers", { method: "POST", body });
 }
 
-export function parseTopikScriptsRequest(text) {
-  return apiFetch("/ai/topik/parse-scripts", { method: "POST", body: { text } });
+export function parseTopikScriptsRequest(payload) {
+  const body = typeof payload === "string" ? { text: payload } : payload;
+  return apiFetch("/ai/topik/parse-scripts", { method: "POST", body });
 }
 
 export function ocrWritingRequest(formData) {

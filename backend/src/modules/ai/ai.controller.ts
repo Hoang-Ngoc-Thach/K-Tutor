@@ -35,7 +35,7 @@ export class AiController {
   @Roles(UserRole.ADMIN)
   @ResponseMessage('Parse TOPIK answers successfully')
   parseTopikAnswers(@Body() dto: ParseTopikTextDto) {
-    return this.aiService.parseTopikAnswers(dto.text);
+    return this.aiService.parseTopikAnswers(dto);
   }
 
   @Post('topik/parse-scripts')
@@ -43,7 +43,7 @@ export class AiController {
   @Roles(UserRole.ADMIN)
   @ResponseMessage('Parse TOPIK scripts successfully')
   parseTopikScripts(@Body() dto: ParseTopikTextDto) {
-    return this.aiService.parseTopikScripts(dto.text);
+    return this.aiService.parseTopikScripts(dto);
   }
 
   @Post('topik/grade-writing')
