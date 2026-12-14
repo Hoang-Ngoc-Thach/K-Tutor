@@ -307,11 +307,6 @@ export default function AdminTopikEditor() {
       return;
     }
     setSaveError("");
-    if (form.questions.length === 0) {
-      const firstQuestion = createEmptyQuestion(activeSection);
-      setForm((previous) => ({ ...previous, questions: [firstQuestion] }));
-      setCurrentQuestionIndex(0);
-    }
     setStep(2);
   }
 
