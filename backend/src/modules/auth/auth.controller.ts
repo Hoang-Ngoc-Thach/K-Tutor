@@ -57,7 +57,8 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ResponseMessage('Get current user successfully')
-  me(@Req() req: { user: AuthUser }) {
+  async me(@Req() req: { user: AuthUser }) {
+    await this.authService.touchLastLoginAt(req.user.id);
     return req.user;
   }
 }

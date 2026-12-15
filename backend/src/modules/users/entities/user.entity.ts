@@ -47,6 +47,9 @@ export class User {
   reminderEmails: boolean;
 
   @Column({ type: 'datetime', nullable: true })
+  lastLoginAt: Date | null;
+
+  @Column({ type: 'datetime', nullable: true })
   lastReminderAt: Date | null;
 
   // Reminders sent in a row without the learner studying in between.

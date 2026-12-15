@@ -63,6 +63,8 @@ export class AuthService {
       throw new ForbiddenException('EMAIL_NOT_VERIFIED');
     }
 
+    await this.usersService.updateLastLoginAt(user.id, new Date());
+
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -78,6 +80,10 @@ export class AuthService {
         goal: user.goal,
       },
     };
+  }
+
+  async touchLastLoginAt(userId: string) {
+    await this.usersService.touchLastLoginAtIfStale(userId);
   }
 
   async validateUser(email: string, password: string): Promise<User> {
