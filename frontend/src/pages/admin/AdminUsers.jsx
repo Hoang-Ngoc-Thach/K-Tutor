@@ -13,6 +13,11 @@ import {
   GOAL_LABELS,
   setUserLockedRequest,
 } from "../../api/users";
+import {
+  createAdminNotificationRequest,
+  getAdminNotificationsRequest,
+  getNotificationErrorMessage,
+} from "../../api/notifications";
 
 import {
   Search,
@@ -21,9 +26,16 @@ import {
   Unlock,
   ChevronLeft,
   ChevronRight,
+  Send,
 } from "lucide-react";
 
 const PAGE_SIZE = 10;
+const NOTIFICATION_TEMPLATES = [
+  { label: 'Nhắc hôm nay', title: 'Học một chút nhé!', body: 'Hôm nay mình cùng ôn vài từ tiếng Hàn nhé!' },
+  { label: 'Nghỉ 2 ngày', title: 'Nhớ bạn quay lại học!', body: 'Đã 2 ngày bạn chưa vào học. Dành 10 phút ôn bài hôm nay nhé!' },
+  { label: 'Nghỉ 3 ngày', title: 'Đừng để mất nhịp học', body: 'Bạn đã nghỉ học 3 ngày rồi. Một bài học ngắn sẽ giúp bạn bắt nhịp lại!' },
+  { label: 'Nghỉ 7 ngày', title: 'K-Tutor vẫn chờ bạn', body: 'Đã một tuần rồi! Quay lại học một chút để tiếp tục hành trình tiếng Hàn nhé.' },
+];
 
 function StatusBadge({ locked }) {
   if (locked) {
@@ -49,7 +61,7 @@ function GoalBadge({ goal }) {
   );
 }
 
-function UserActionMenu({ user, isOpen, onToggle, onView, onLock, onUnlock }) {
+function UserActionMenu({ user, isOpen, onToggle, onView, onLock, onUnlock, onNotify }) {
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -85,6 +97,11 @@ function UserActionMenu({ user, isOpen, onToggle, onView, onLock, onUnlock }) {
 
     if (action === "unlock") {
       onUnlock(user);
+      return;
+    }
+
+    if (action === "notify") {
+      onNotify(user);
     }
   };
 
@@ -104,13 +121,22 @@ function UserActionMenu({ user, isOpen, onToggle, onView, onLock, onUnlock }) {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg">
+        <div className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg">
           <button
             type="button"
             onClick={() => handleMenuAction("view")}
             className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs text-gray-700 transition hover:bg-gray-50"
           >
             Xem chi tiết
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleMenuAction("notify")}
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs text-emerald-700 transition hover:bg-emerald-50"
+          >
+            <Send className="h-3.5 w-3.5" />
+            Gửi thông báo
           </button>
 
           {!user.locked ? (
@@ -153,10 +179,24 @@ export default function AdminUsers() {
   const [searchTerm, setSearchTerm] = useState("");
   const [goalFilter, setGoalFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [inactiveFilter, setInactiveFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [selectedUserIds, setSelectedUserIds] = useState(() => new Set());
 
   const [selectedUser, setSelectedUser] = useState(null);
   const [actionUser, setActionUser] = useState(null);
+  const [notificationRecipient, setNotificationRecipient] = useState(null);
+  const [notificationUserIds, setNotificationUserIds] = useState(null);
+  const [notificationModalOpen, setNotificationModalOpen] = useState(false);
+  const [notificationTitle, setNotificationTitle] = useState("");
+  const [notificationBody, setNotificationBody] = useState("");
+  const [sendingNotification, setSendingNotification] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
+  const [notificationSuccess, setNotificationSuccess] = useState("");
+  const [notificationHistory, setNotificationHistory] = useState([]);
+  const [notificationHistoryError, setNotificationHistoryError] = useState("");
+  const [notificationHistoryLoading, setNotificationHistoryLoading] = useState(true);
+  const [notificationReloadKey, setNotificationReloadKey] = useState(0);
 
   const [openMenuId, setOpenMenuId] = useState(null);
 
@@ -183,6 +223,9 @@ export default function AdminUsers() {
       search: searchTerm,
       goal: goalFilter === "all" ? undefined : goalFilter,
       locked: statusFilter === "all" ? undefined : statusFilter === "locked",
+      minInactiveDays: inactiveFilter.startsWith("min:") ? Number(inactiveFilter.slice(4)) : undefined,
+      exactInactiveDays: inactiveFilter.startsWith("exact:") ? Number(inactiveFilter.slice(6)) : undefined,
+      neverLoggedIn: inactiveFilter === "never" ? true : undefined,
     })
       .then((data) => {
         if (cancelled) return;
@@ -208,7 +251,16 @@ export default function AdminUsers() {
     return () => {
       cancelled = true;
     };
-  }, [page, searchTerm, goalFilter, statusFilter, reloadKey]);
+  }, [page, searchTerm, goalFilter, statusFilter, inactiveFilter, reloadKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAdminNotificationsRequest()
+      .then((items) => { if (!cancelled) { setNotificationHistory(items); setNotificationHistoryError(""); } })
+      .catch((err) => { if (!cancelled) setNotificationHistoryError(getNotificationErrorMessage(err)); })
+      .finally(() => { if (!cancelled) setNotificationHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [notificationReloadKey]);
 
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.pageSize));
 
@@ -225,6 +277,61 @@ export default function AdminUsers() {
   const handleUnlockUser = (user) => {
     setOpenMenuId(null);
     setActionUser(user);
+  };
+
+  const openNotificationComposer = (user = null, userIds = null) => {
+    setNotificationRecipient(user);
+    setNotificationUserIds(userIds);
+    setNotificationTitle("");
+    setNotificationBody("");
+    setNotificationError("");
+    setNotificationSuccess("");
+    setNotificationModalOpen(true);
+  };
+
+  const handleSendNotification = async (event) => {
+    event.preventDefault();
+    if (sendingNotification) return;
+    setSendingNotification(true);
+    setNotificationError("");
+    setNotificationSuccess("");
+    try {
+      const result = await createAdminNotificationRequest({
+        title: notificationTitle.trim(),
+        body: notificationBody.trim(),
+        ...(notificationRecipient ? { userId: notificationRecipient.id } : {}),
+        ...(!notificationRecipient && notificationUserIds?.length === 1 ? { userId: notificationUserIds[0] } : {}),
+        ...(!notificationRecipient && notificationUserIds?.length > 1 ? { userIds: notificationUserIds } : {}),
+      });
+      setNotificationSuccess(`Đã gửi thông báo cho ${result.sentCount} học viên.`);
+      setNotificationReloadKey((key) => key + 1);
+      if (notificationUserIds?.length) setSelectedUserIds(new Set());
+      setNotificationTitle("");
+      setNotificationBody("");
+    } catch (err) {
+      setNotificationError(getNotificationErrorMessage(err));
+    } finally {
+      setSendingNotification(false);
+    }
+  };
+
+  const toggleUserSelection = (userId) => {
+    setSelectedUserIds((current) => {
+      const next = new Set(current);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  };
+
+  const allVisibleSelected = users.length > 0 && users.every((user) => selectedUserIds.has(user.id));
+  const toggleVisibleUsers = () => {
+    setSelectedUserIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) users.forEach((user) => next.delete(user.id));
+      else users.forEach((user) => next.add(user.id));
+      return next;
+    });
   };
 
   const handleConfirmAction = async () => {
@@ -251,12 +358,14 @@ export default function AdminUsers() {
 
       <main className="flex-1 overflow-y-auto p-8">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-black text-gray-900">Người dùng</h1>
-
-          <p className="mt-1 text-xs text-gray-500">
-            Quản lý tài khoản của học viên.
-          </p>
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-black text-gray-900">Người dùng</h1>
+            <p className="mt-1 text-xs text-gray-500">Quản lý tài khoản của học viên.</p>
+          </div>
+          <button type="button" onClick={() => openNotificationComposer()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700">
+            <Send className="h-4 w-4" /> Gửi thông báo chung
+          </button>
         </div>
 
         {/* Summary Cards */}
@@ -272,9 +381,25 @@ export default function AdminUsers() {
           </p>
         )}
 
+        <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <div><h2 className="text-sm font-bold text-gray-900">Lịch sử thông báo gần đây</h2><p className="mt-1 text-[11px] text-gray-500">Theo dõi trạng thái đọc và phản hồi của học viên.</p></div>
+            <button type="button" onClick={() => setNotificationReloadKey((key) => key + 1)} className="rounded-lg border border-gray-200 px-3 py-2 text-[11px] font-semibold text-gray-600 hover:bg-gray-50">Tải lại</button>
+          </div>
+          {notificationHistoryError && <p className="mb-3 text-xs text-red-600">{notificationHistoryError}</p>}
+          {notificationHistoryLoading ? <p className="py-5 text-center text-xs text-gray-400">Đang tải lịch sử...</p> : notificationHistory.length === 0 ? <p className="py-5 text-center text-xs text-gray-400">Chưa có thông báo nào được gửi.</p> : (
+            <div className="max-h-80 overflow-auto">
+              <table className="w-full min-w-[720px] text-left">
+                <thead className="sticky top-0 bg-gray-50"><tr className="text-[10px] uppercase tracking-wide text-gray-500"><th className="px-3 py-2">Học viên</th><th className="px-3 py-2">Thông báo</th><th className="px-3 py-2">Trạng thái</th><th className="px-3 py-2">Phản hồi</th><th className="px-3 py-2">Thời gian</th></tr></thead>
+                <tbody>{notificationHistory.slice(0, 100).map((item) => <tr key={item.id} className="border-t border-gray-100 text-xs"><td className="px-3 py-2 text-gray-700">{item.user?.email}</td><td className="max-w-[330px] px-3 py-2"><p className="font-semibold text-gray-800">{item.title}</p><p className="mt-0.5 truncate text-gray-500">{item.body}</p></td><td className="px-3 py-2"><span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${item.isRead ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{item.isRead ? "Đã đọc" : "Chưa đọc"}</span></td><td className="px-3 py-2 text-base">{item.reaction || "—"}</td><td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatDateTime(item.createdAt)}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
         {/* Search & Filters */}
         <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-3 lg:flex-row">
+          <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
 
@@ -318,7 +443,23 @@ export default function AdminUsers() {
 
               <option value="locked">Đã khóa</option>
             </select>
+
+            <select
+              value={inactiveFilter}
+              onChange={(event) => { setInactiveFilter(event.target.value); setPage(1); }}
+              aria-label="Lọc theo số ngày chưa đăng nhập"
+              className="rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-700 outline-none transition focus:border-emerald-500 lg:w-56"
+            >
+              <option value="all">Tất cả lần đăng nhập</option>
+              <option value="exact:0">Đăng nhập hôm nay</option>
+              <option value="exact:2">Đăng nhập 2 ngày trước</option>
+              <option value="min:2">Từ 2 ngày trước trở lên</option>
+              <option value="min:3">Từ 3 ngày trước trở lên</option>
+              <option value="min:7">Từ 7 ngày trước trở lên</option>
+              <option value="never">Chưa đăng nhập</option>
+            </select>
           </div>
+          {selectedUserIds.size > 0 && <button type="button" onClick={() => openNotificationComposer(null, Array.from(selectedUserIds))} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"><Send className="h-4 w-4" />Gửi thông báo cho {selectedUserIds.size} học viên đã chọn</button>}
         </section>
 
         {/* User Table */}
@@ -327,6 +468,9 @@ export default function AdminUsers() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/80">
+                  <th className="px-4 py-3 text-center">
+                    <input type="checkbox" aria-label="Chọn tất cả học viên đang hiển thị" checked={allVisibleSelected} onChange={toggleVisibleUsers} disabled={!users.length} className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
+                  </th>
                   <th className="px-5 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-gray-500">
                     Học viên
                   </th>
@@ -337,6 +481,10 @@ export default function AdminUsers() {
 
                   <th className="px-5 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-gray-500">
                     Trạng thái
+                  </th>
+
+                  <th className="px-5 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                    Đăng nhập gần nhất
                   </th>
 
                   <th className="px-5 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-gray-500">
@@ -353,7 +501,7 @@ export default function AdminUsers() {
                 {loading && (
                   <tr>
                     <td
-                      colSpan="5"
+                      colSpan="7"
                       className="px-5 py-16 text-center text-xs text-gray-400"
                     >
                       Đang tải...
@@ -363,7 +511,7 @@ export default function AdminUsers() {
 
                 {!loading && users.length === 0 && (
                   <tr>
-                    <td colSpan="5" className="px-5 py-16 text-center">
+                    <td colSpan="7" className="px-5 py-16 text-center">
                       <p className="text-sm font-semibold text-gray-700">
                         Không tìm thấy học viên
                       </p>
@@ -380,6 +528,7 @@ export default function AdminUsers() {
                     key={user.id}
                     className="border-b border-gray-100 last:border-b-0 hover:bg-gray-50/50"
                   >
+                    <td className="px-4 py-4 text-center"><input type="checkbox" aria-label={`Chọn ${user.email}`} checked={selectedUserIds.has(user.id)} onChange={() => toggleUserSelection(user.id)} className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" /></td>
                     {/* User */}
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
@@ -403,6 +552,11 @@ export default function AdminUsers() {
                       <StatusBadge locked={user.locked} />
                     </td>
 
+                    <td className="px-5 py-4">
+                      <span className={`block text-xs font-semibold ${user.daysSinceLogin === null ? "text-gray-400" : user.daysSinceLogin >= 7 ? "text-amber-700" : "text-gray-700"}`}>{getLoginAgeLabel(user.daysSinceLogin)}</span>
+                      <span className="mt-1 block whitespace-nowrap text-[10px] text-gray-400">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "—"}</span>
+                    </td>
+
                     {/* Joined */}
                     <td className="px-5 py-4">
                       <span className="text-xs text-gray-600">
@@ -420,6 +574,7 @@ export default function AdminUsers() {
                           onView={handleViewUser}
                           onLock={handleLockUser}
                           onUnlock={handleUnlockUser}
+                          onNotify={openNotificationComposer}
                         />
                       </div>
                     </td>
@@ -478,6 +633,32 @@ export default function AdminUsers() {
         onClose={() => setActionUser(null)}
         onConfirm={handleConfirmAction}
       />
+
+      {notificationModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gray-900/40 p-4">
+          <form onSubmit={handleSendNotification} className="my-8 w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div><h2 className="text-lg font-black text-gray-900">Soạn thông báo</h2><p className="mt-1 text-xs text-gray-500">Người nhận: <span className="font-bold text-emerald-700">{notificationRecipient?.email || (notificationUserIds?.length ? `${notificationUserIds.length} học viên đã chọn` : 'Tất cả học viên')}</span></p></div>
+              <button type="button" onClick={() => setNotificationModalOpen(false)} className="rounded-lg px-2 py-1 text-xl text-gray-400 hover:bg-gray-100" aria-label="Đóng">×</button>
+            </div>
+            <p className="mb-2 text-[11px] font-bold text-gray-600">Mẫu câu gợi ý</p>
+            <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {NOTIFICATION_TEMPLATES.map((template) => <button key={template.title} type="button" onClick={() => { setNotificationTitle(template.title); setNotificationBody(template.body); }} className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-left text-[11px] text-emerald-800 transition hover:bg-emerald-100"><span className="block font-bold">{template.label} · {template.title}</span><span className="mt-0.5 block text-emerald-700">{template.body}</span></button>)}
+            </div>
+            <label className="mb-1 block text-xs font-bold text-gray-700" htmlFor="notification-title">Tiêu đề</label>
+            <input id="notification-title" value={notificationTitle} onChange={(event) => setNotificationTitle(event.target.value)} maxLength={120} required className="mb-4 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" placeholder="Nhập tiêu đề ngắn gọn" />
+            <label className="mb-1 block text-xs font-bold text-gray-700" htmlFor="notification-body">Nội dung</label>
+            <textarea id="notification-body" value={notificationBody} onChange={(event) => setNotificationBody(event.target.value)} maxLength={500} required rows={4} className="w-full resize-y rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" placeholder="Nhập nội dung thông báo" />
+            <div className="mt-1 text-right text-[10px] text-gray-400">{notificationBody.length}/500</div>
+            {notificationError && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{notificationError}</p>}
+            {notificationSuccess && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{notificationSuccess}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setNotificationModalOpen(false)} className="rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-bold text-gray-600 hover:bg-gray-50">Đóng</button>
+              <button type="submit" disabled={sendingNotification || !notificationTitle.trim() || !notificationBody.trim()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><Send className="h-3.5 w-3.5" />{sendingNotification ? 'Đang gửi...' : 'Gửi thông báo'}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
@@ -488,4 +669,15 @@ function getInitials(email) {
 
 function formatDate(value) {
   return new Date(value).toLocaleDateString("vi-VN");
+}
+
+function formatDateTime(value) {
+  return new Date(value).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+}
+
+function getLoginAgeLabel(daysSinceLogin) {
+  if (daysSinceLogin === null || daysSinceLogin === undefined) return "Chưa đăng nhập";
+  if (daysSinceLogin === 0) return "Hôm nay";
+  if (daysSinceLogin === 1) return "Hôm qua";
+  return `${daysSinceLogin} ngày trước`;
 }

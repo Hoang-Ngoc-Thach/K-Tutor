@@ -13,6 +13,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { PersonalFlashcardsModule } from './modules/personal-flashcards/personal-flashcards.module';
 import { AiModule } from './modules/ai/ai.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -40,6 +41,7 @@ import { RemindersModule } from './modules/reminders/reminders.module';
     PersonalFlashcardsModule,
     AiModule,
     RemindersModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

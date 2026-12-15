@@ -7,6 +7,9 @@ export function getUsersRequest({
   search,
   goal,
   locked,
+  minInactiveDays,
+  exactInactiveDays,
+  neverLoggedIn,
 } = {}) {
   const params = new URLSearchParams({
     current: String(current),
@@ -16,6 +19,9 @@ export function getUsersRequest({
   if (search) params.set("search", search);
   if (goal) params.set("goal", goal);
   if (locked !== undefined) params.set("locked", String(locked));
+  if (minInactiveDays !== undefined) params.set("minInactiveDays", String(minInactiveDays));
+  if (exactInactiveDays !== undefined) params.set("exactInactiveDays", String(exactInactiveDays));
+  if (neverLoggedIn !== undefined) params.set("neverLoggedIn", String(neverLoggedIn));
 
   return apiFetch(`/admin/users?${params.toString()}`);
 }
