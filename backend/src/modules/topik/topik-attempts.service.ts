@@ -39,10 +39,14 @@ export class TopikAttemptsService {
     const exam = await this.examsService.findPublishedWithQuestions(examId);
 
     const multipleChoiceQuestions = exam.questions.filter(
-      (question) => question.section !== TopikSection.WRITING,
+      (question) => question.section !== TopikSection.WRITING &&
+        (!dto.questionIds || dto.questionIds.includes(question.id)),
     );
     if (multipleChoiceQuestions.length === 0) {
       throw new BadRequestException('TOPIK_NO_MULTIPLE_CHOICE_QUESTIONS');
+    }
+    if (dto.questionIds && multipleChoiceQuestions.length !== dto.questionIds.length) {
+      throw new BadRequestException('TOPIK_INVALID_QUESTION_SELECTION');
     }
     const questionIds = new Set(multipleChoiceQuestions.map((question) => question.id));
     if (dto.answers.some((answer) => !questionIds.has(answer.questionId))) {

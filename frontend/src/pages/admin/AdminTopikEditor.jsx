@@ -26,6 +26,7 @@ import { ApiError } from "../../api/client";
 import {
   emptyQuestion,
   OPTION_MARKS,
+  sectionLabel,
   SECTIONS,
   TOPIK_LEVELS,
   validateTopikExam,
@@ -67,6 +68,21 @@ function getQuestionSourceNumber(question) {
   const leadingNumber = String(question?.text ?? "").match(/^\s*(\d+)\s*[.)]/);
   if (leadingNumber) return Number(leadingNumber[1]);
   return null;
+}
+
+function parseBlankReferenceAnswers(modelEssay) {
+  const value = String(modelEssay ?? "");
+  const firstMatch = value.match(/^\s*\(\u3131\)[ \t]*([\s\S]*?)(?=\n[ \t]*\(\u3134\)[ \t]*|$)/);
+  const secondMatch = value.match(/(?:^|\n)[ \t]*\(\u3134\)[ \t]*([\s\S]*)$/);
+  if (!firstMatch) return { first: value, second: "" };
+  return { first: firstMatch[1], second: secondMatch?.[1] ?? "" };
+}
+
+function serializeBlankReferenceAnswers(first, second) {
+  const firstAnswer = String(first ?? "");
+  const secondAnswer = String(second ?? "");
+  if (!firstAnswer && !secondAnswer) return "";
+  return `(${String.fromCharCode(0x3131)}) ${firstAnswer}${String.fromCharCode(10)}(${String.fromCharCode(0x3134)}) ${secondAnswer}`;
 }
 
 function collectUploadRefs(exam) {
@@ -139,8 +155,8 @@ function toEditorForm(exam) {
           script: question.script ?? "",
           writingType: question.writingType ?? (question.section === "writing" ? 53 : null),
           writingInfo: question.writingInfo ?? "",
-          minCharacters: question.minCharacters ?? (question.section === "writing" ? 200 : null),
-          maxCharacters: question.maxCharacters ?? (question.section === "writing" ? 300 : null),
+          minCharacters: question.minCharacters ?? (question.section === "writing" ? (Number(question.writingType ?? 53) === 54 ? 600 : Number(question.writingType ?? 53) === 53 ? 200 : null) : null),
+          maxCharacters: question.maxCharacters ?? (question.section === "writing" ? (Number(question.writingType ?? 53) === 54 ? 700 : Number(question.writingType ?? 53) === 53 ? 300 : null) : null),
           modelEssay: question.modelEssay ?? "",
           gradingCriteria: question.gradingCriteria ?? "",
           options: Array.isArray(question.options)
@@ -306,11 +322,6 @@ export default function AdminTopikEditor() {
       return;
     }
     setSaveError("");
-    if (form.questions.length === 0) {
-      const firstQuestion = createEmptyQuestion(activeSection);
-      setForm((previous) => ({ ...previous, questions: [firstQuestion] }));
-      setCurrentQuestionIndex(0);
-    }
     setStep(2);
   }
 
@@ -375,38 +386,12 @@ export default function AdminTopikEditor() {
     markChanged();
   }
 
-  function applyScannedImage(uploaded) {
-    if (!currentQuestion) return;
-    updateQuestionById(currentQuestion.id, {
+  function applyScannedImage(targetQuestionId, uploaded) {
+    if (!targetQuestionId) return;
+    updateQuestionById(targetQuestionId, {
       imageUrl: uploaded.url,
       imagePublicId: uploaded.publicId,
     });
-  }
-
-  function importScannedQuestions(questions) {
-    if (!Array.isArray(questions) || questions.length === 0) return;
-    const imported = questions.map((question) => {
-      const writingType = question.writingType ?? (activeSection === "writing" ? 51 : null);
-      return {
-        ...createEmptyQuestion(activeSection),
-        section: activeSection,
-        text: question.text ?? "",
-        passage: question.passage ?? "",
-        script: question.script ?? "",
-        options: Array.isArray(question.options)
-          ? [...question.options, "", "", "", ""].slice(0, 4)
-          : ["", "", "", ""],
-        category: question.category ?? "",
-        writingType,
-        writingInfo: question.writingInfo ?? "",
-        minCharacters: writingType === 53 ? 200 : writingType === 54 ? 600 : null,
-        maxCharacters: writingType === 53 ? 300 : writingType === 54 ? 700 : null,
-        sourceNumber: getQuestionSourceNumber(question),
-      };
-    });
-    setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
-    setCurrentQuestionIndex(form.questions.length);
-    markChanged();
   }
 
   function applyParsedQuestionValues(items, field, label, targetSection) {
@@ -518,8 +503,9 @@ export default function AdminTopikEditor() {
     return applyParsedQuestionValues(answers, "answerIndex", "đáp án", targetSection);
   }
 
-  function applyScannedScripts(scripts) {
-    return applyParsedQuestionValues(scripts, "script", "lời thoại");
+  function applyScannedScripts(targetQuestionId, scriptText) {
+    if (!targetQuestionId || !scriptText) return;
+    updateQuestionById(targetQuestionId, { script: scriptText });
   }
 
   async function handleUpload(kind, file, questionId = null) {
@@ -708,8 +694,8 @@ export default function AdminTopikEditor() {
         text: question.text.trim(),
         writingType: question.section === "writing" && question.writingType ? Number(question.writingType) : null,
         writingInfo: question.section === "writing" ? question.writingInfo.trim() : "",
-        minCharacters: question.section === "writing" && question.minCharacters ? Number(question.minCharacters) : null,
-        maxCharacters: question.section === "writing" && question.maxCharacters ? Number(question.maxCharacters) : null,
+        minCharacters: question.section === "writing" ? (Number(question.minCharacters) || (Number(question.writingType) === 54 ? 600 : Number(question.writingType) === 53 ? 200 : null)) : null,
+        maxCharacters: question.section === "writing" ? (Number(question.maxCharacters) || (Number(question.writingType) === 54 ? 700 : Number(question.writingType) === 53 ? 300 : null)) : null,
         modelEssay: question.section === "writing" ? question.modelEssay.trim() : "",
         gradingCriteria: question.section === "writing" ? question.gradingCriteria.trim() : "",
         passage: question.passage.trim(),
@@ -961,7 +947,6 @@ export default function AdminTopikEditor() {
             strictSection
             onApplySingleQuestion={applyScannedQuestion}
             onApplyQuestionImage={applyScannedImage}
-            onImportPageQuestions={importScannedQuestions}
             onApplyAnswers={applyScannedAnswers}
             onApplyScripts={applyScannedScripts}
           />
@@ -1286,7 +1271,7 @@ export default function AdminTopikEditor() {
                     </select>
                   </Field>
 
-                  <Field label="Số câu gốc (PDF)">
+                  {!(currentQuestion.section === "writing" && [53, 54].includes(Number(currentQuestion.writingType))) && (<Field label="S&#7889; c&#226;u g&#7889;c (PDF)">
                     <input
                       type="number"
                       min="1"
@@ -1303,9 +1288,8 @@ export default function AdminTopikEditor() {
                       placeholder="Không bắt buộc"
                       className={`${inputClass} max-w-40`}
                     />
-                  </Field>
-
-                  <Field label={currentQuestion.section === "writing" ? "Đề bài / Yêu cầu viết (bắt buộc)" : "Nội dung câu hỏi"}>
+                  </Field>)}
+                  {!(currentQuestion.section === "writing" && [51, 52].includes(Number(currentQuestion.writingType))) && <Field label="N&#7897;i dung c&#226;u h&#7887;i / &#273;&#7873; b&#224;i">
                     <textarea
                       rows={4}
                       value={currentQuestion.text}
@@ -1317,7 +1301,7 @@ export default function AdminTopikEditor() {
                       placeholder="Ví dụ: 다음 ( )에 들어갈 말로 알맞은 것을 고르십시오."
                       className={textareaClass}
                     />
-                  </Field>
+                  </Field>}
 
                   {currentQuestion.section === "writing" ? (
                     <>
@@ -1335,19 +1319,21 @@ export default function AdminTopikEditor() {
                       {[51, 52].includes(Number(currentQuestion.writingType)) ? (
                         <>
                           <Field label="Đề bài / Đoạn văn có chỗ trống (ㄱ), (ㄴ)"><textarea rows={7} value={currentQuestion.writingInfo} onChange={(event) => updateQuestion(currentQuestionIndex, { writingInfo: event.target.value })} className={textareaClass} /></Field>
-                          <Field label="Gợi ý / Đáp án tham khảo (ㄱ) & (ㄴ)"><textarea rows={4} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
+                          {(() => {
+                            const answers = parseBlankReferenceAnswers(currentQuestion.modelEssay);
+                            const updateAnswer = (key, value) => {
+                              const next = { ...answers, [key]: value };
+                              updateQuestion(currentQuestionIndex, { modelEssay: serializeBlankReferenceAnswers(next.first, next.second) });
+                            };
+                            return <div className="grid gap-3 sm:grid-cols-2">
+                              <Field label="Đáp án tham khảo (ㄱ)"><input value={answers.first} onChange={(event) => updateAnswer("first", event.target.value)} className={inputClass} /></Field>
+                              <Field label="Đáp án tham khảo (ㄴ)"><input value={answers.second} onChange={(event) => updateAnswer("second", event.target.value)} className={inputClass} /></Field>
+                            </div>;
+                          })()}
                           <p className="text-xs text-gray-500">Có thể thêm ảnh minh họa ở phần ảnh bên dưới.</p>
                         </>
                       ) : (
-                        <>
-                          <Field label="Đề bài"><textarea rows={4} value={currentQuestion.writingInfo} onChange={(event) => updateQuestion(currentQuestionIndex, { writingInfo: event.target.value })} placeholder="Thông tin, biểu đồ hoặc đoạn dẫn nhập." className={textareaClass} /></Field>
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <Field label="Số chữ tối thiểu"><input type="number" min="1" max="5000" value={currentQuestion.minCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { minCharacters: event.target.value === "" ? null : Number(event.target.value) })} className={inputClass} /></Field>
-                            <Field label="Số chữ tối đa"><input type="number" min="1" max="5000" value={currentQuestion.maxCharacters ?? ""} onChange={(event) => updateQuestion(currentQuestionIndex, { maxCharacters: event.target.value === "" ? null : Number(event.target.value) })} className={inputClass} /></Field>
-                          </div>
-                          <Field label="Bài viết mẫu (không bắt buộc)"><textarea rows={8} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
-                          <Field label="Tiêu chí chấm điểm (không bắt buộc)"><textarea rows={5} value={currentQuestion.gradingCriteria} onChange={(event) => updateQuestion(currentQuestionIndex, { gradingCriteria: event.target.value })} className={textareaClass} /></Field>
-                        </>
+                        <Field label="Đáp án / Bài viết tham khảo (không bắt buộc)"><textarea rows={8} value={currentQuestion.modelEssay} onChange={(event) => updateQuestion(currentQuestionIndex, { modelEssay: event.target.value })} className={textareaClass} /></Field>
                       )}
                     </>
                   ) : currentQuestion.section === "listening" ? (
@@ -1417,28 +1403,6 @@ export default function AdminTopikEditor() {
                         </div>
                       )}
                     </div>
-                  </Field>
-
-                  <Field label="Dạng câu hỏi">
-                    <input
-                      type="text"
-                      maxLength={100}
-                      list="topik-question-categories"
-                      value={currentQuestion.category ?? ""}
-                      onChange={(event) =>
-                        updateQuestion(currentQuestionIndex, {
-                          category: event.target.value,
-                        })
-                      }
-                      placeholder="Ví dụ: Hội thoại ngắn"
-                      className={inputClass}
-                    />
-                    <datalist id="topik-question-categories">
-                      <option value="Chọn tranh" />
-                      <option value="Hội thoại ngắn" />
-                      <option value="Hội thoại dài" />
-                      <option value="Đọc hiểu" />
-                    </datalist>
                   </Field>
 
                   {currentQuestion.section === "listening" && form.audioUrl && (
