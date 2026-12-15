@@ -20,6 +20,7 @@ export default function TopikPdfScannerPane({
   strictSection = false,
   onApplySingleQuestion,
   onApplyQuestionImage,
+  onApplyQuestionField,
   onApplyAnswers,
   onApplyScripts,
 }) {
@@ -193,6 +194,19 @@ export default function TopikPdfScannerPane({
     });
   }
 
+  async function scanQuestionField(field) {
+    const targetQuestionId = currentQuestion?.id;
+    if (!targetQuestionId) return;
+    return runAction(async (isCurrent) => {
+      const imageBase64 = cropCanvas().toDataURL("image/png").split(",")[1];
+      const data = await ocrTopikQuestionRequest({ imageBase64, mimeType: "image/png", mode: "single", defaultSection, strictSection });
+      const value = data.questions?.[0]?.[field];
+      if (!String(value ?? "").trim()) throw new Error(field === "text" ? "Không đọc được đề bài trong vùng đã chọn." : "Không đọc được nội dung câu hỏi trong vùng đã chọn.");
+      if (isCurrent()) onApplyQuestionField(targetQuestionId, field, value);
+      return field === "text" ? "Đã điền đề bài vào câu hỏi hiện tại." : "Đã điền nội dung câu hỏi vào câu hiện tại.";
+    });
+  }
+
   async function extractText(file) {
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     try {
@@ -290,9 +304,11 @@ export default function TopikPdfScannerPane({
         {defaultSection === "listening" && (
           <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={scanTranscript} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-900 disabled:opacity-50">Quét vùng lời thoại</button>
         )}
-        <label className="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-semibold">PDF đáp án
+        {(defaultSection === "reading" || defaultSection === "writing") && <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={() => scanQuestionField("text")} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét vùng đề bài</button>}
+        {defaultSection === "writing" && <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={() => scanQuestionField("passage")} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét vùng nội dung</button>}
+        {defaultSection !== "writing" && <label className="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-semibold">PDF đáp án
           <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy} onChange={(event) => importTextPdf(event.target.files?.[0])} />
-        </label>
+        </label>}
       </div>
       {busy && <p role="status" className="text-xs text-emerald-800">Đang quét...</p>}
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}

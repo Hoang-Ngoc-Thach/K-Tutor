@@ -394,6 +394,11 @@ export default function AdminTopikEditor() {
     });
   }
 
+  function applyScannedQuestionField(targetQuestionId, field, value) {
+    if (!targetQuestionId || !["text", "passage"].includes(field)) return;
+    updateQuestionById(targetQuestionId, { [field]: value });
+  }
+
   function applyParsedQuestionValues(items, field, label, targetSection) {
     if (!Array.isArray(items) || items.length === 0) {
       setMediaError(`Không tìm thấy ${label} hợp lệ trong PDF.`);
@@ -947,6 +952,7 @@ export default function AdminTopikEditor() {
             strictSection
             onApplySingleQuestion={applyScannedQuestion}
             onApplyQuestionImage={applyScannedImage}
+            onApplyQuestionField={applyScannedQuestionField}
             onApplyAnswers={applyScannedAnswers}
             onApplyScripts={applyScannedScripts}
           />
@@ -1289,7 +1295,7 @@ export default function AdminTopikEditor() {
                       className={`${inputClass} max-w-40`}
                     />
                   </Field>)}
-                  {!(currentQuestion.section === "writing" && [51, 52].includes(Number(currentQuestion.writingType))) && <Field label="N&#7897;i dung c&#226;u h&#7887;i / &#273;&#7873; b&#224;i">
+                  {!(currentQuestion.section === "writing" && [51, 52].includes(Number(currentQuestion.writingType))) && <Field label="Đề bài (yêu cầu chung, ví dụ: ※ [1~2]...)">
                     <textarea
                       rows={4}
                       value={currentQuestion.text}
@@ -1350,8 +1356,8 @@ export default function AdminTopikEditor() {
                         className={textareaClass}
                       />
                     </Field>
-                  ) : currentQuestion.section === "reading" ? (
-                    <Field label="Đoạn văn / câu đề (không bắt buộc)">
+                  ) : ["reading", "listening"].includes(currentQuestion.section) ? (
+                    <Field label="Nội dung câu hỏi / đoạn văn">
                       <textarea
                         rows={7}
                         value={currentQuestion.passage}
@@ -1480,9 +1486,7 @@ export default function AdminTopikEditor() {
                   )}
 
                   {currentQuestion.section !== "writing" && <fieldset>
-                    <legend className="mb-3 text-xs font-semibold text-gray-700">
-                      Đáp án (chọn nút tròn ở đáp án đúng)
-                    </legend>
+                    <legend className="mb-3 text-xs font-semibold text-gray-700">Đáp án</legend>
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       {currentQuestion.options.map((option, optionIndex) => (
                         <label
@@ -1527,19 +1531,6 @@ export default function AdminTopikEditor() {
                       ))}
                     </div>
                   </fieldset>}
-
-                  {currentQuestion.section !== "writing" && <Field label="Giải thích đáp án (hiện sau khi học viên nộp bài)">
-                    <textarea
-                      rows={5}
-                      value={currentQuestion.explanation}
-                      onChange={(event) =>
-                        updateQuestion(currentQuestionIndex, {
-                          explanation: event.target.value,
-                        })
-                      }
-                      className={textareaClass}
-                    />
-                  </Field>}
 
                   {validation?.questionErrors[currentQuestionIndex]?.length >
                     0 && (

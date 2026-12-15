@@ -10,9 +10,18 @@ import {
 } from "lucide-react";
 import useSpeak from "../../../hooks/useSpeak";
 import TopikQuestionPalette from "./TopikQuestionPalette";
+import WonGoJiImageUploader from "./WonGoJiImageUploader";
+import WonGoJiMatrix from "./WonGoJiMatrix";
 import { OPTION_MARKS, formatClock, sectionLabel } from "./topikUtils";
 
 const currentTime = () => Date.now();
+const blankWritingRows = (count, cols) => Array.from({ length: count }, () => Array(cols).fill(""));
+const serializeWritingMatrix = (rows) => rows.map((row) => {
+  const indented = row[0]?.startsWith(" ");
+  const line = row.join("").replace(/\s+/g, " ").trim();
+  return line ? `${indented ? "  " : ""}${line}` : "";
+}).filter(Boolean).join("\n");
+const createWritingDraft = () => ({ rows: blankWritingRows(12, 25), cols: 25, flags: [], alignWarning: false });
 const serializeWritingAnswers = (questions, answers) => Object.fromEntries(
   questions.filter((question) => question.section === "writing").map((question) => {
     const answer = answers[question.id] ?? "";
@@ -53,6 +62,9 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [writingAnswers, setWritingAnswers] = useState({});
+  const [writingDrafts, setWritingDrafts] = useState({});
+  const [writingMode, setWritingMode] = useState("direct");
+  const [ocrBusy, setOcrBusy] = useState(false);
   const [flagged, setFlagged] = useState([]);
   const [confirming, setConfirming] = useState(false);
   const [quitting, setQuitting] = useState(false);
@@ -71,6 +83,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
   const [audioError, setAudioError] = useState("");
 
   const question = exam.questions[currentIndex];
+  const writingDraft = writingDrafts[question.id] ?? createWritingDraft();
   const isWritingAnswered = (item) => {
     const value = writingAnswers[item.id] ?? "";
     if ([51, 52].includes(Number(item.writingType))) {
@@ -261,6 +274,48 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
     setWritingAnswers((current) => ({ ...current, [question.id]: value }));
   }
 
+  function updateWritingDraft(nextDraft) {
+    setWritingDrafts((current) => ({ ...current, [question.id]: nextDraft }));
+    updateWritingAnswer(serializeWritingMatrix(nextDraft.rows));
+  }
+
+  function resizeWritingRows(nextCount) {
+    if (nextCount === writingDraft.rows.length) return;
+    if (nextCount < writingDraft.rows.length && writingDraft.rows.slice(nextCount).some((row) => row.some((cell) => cell.trim()))
+      && !window.confirm("Các dòng cuối có nội dung. Bạn có chắc muốn xóa chúng không?")) return;
+    const rows = nextCount > writingDraft.rows.length
+      ? [...writingDraft.rows, ...blankWritingRows(nextCount - writingDraft.rows.length, writingDraft.cols)]
+      : writingDraft.rows.slice(0, nextCount);
+    updateWritingDraft({ ...writingDraft, rows, flags: writingDraft.flags.filter((flag) => flag.row < nextCount) });
+  }
+
+  function resizeWritingCols(nextCols) {
+    if (nextCols === writingDraft.cols) return;
+    if (nextCols < writingDraft.cols && writingDraft.rows.some((row) => row.slice(nextCols).some((cell) => cell.trim()))
+      && !window.confirm("Các cột cuối có nội dung. Bạn có chắc muốn xóa chúng không?")) return;
+    const rows = writingDraft.rows.map((row) => nextCols > row.length
+      ? [...row, ...Array(nextCols - row.length).fill("")]
+      : row.slice(0, nextCols));
+    updateWritingDraft({ ...writingDraft, cols: nextCols, rows, flags: writingDraft.flags.filter((flag) => flag.column < nextCols) });
+  }
+
+  function receiveWritingOcr(ocr) {
+    if (writingDraft.rows.some((row) => row.some((cell) => cell.trim()))
+      && !window.confirm("Ma trận hiện đang có nội dung. Bạn có muốn thay thế bằng kết quả nhận diện OCR không?")) return;
+    const rows = ocr.rows;
+    updateWritingDraft({
+      ...writingDraft,
+      rows,
+      cols: rows[0]?.length || writingDraft.cols,
+      flags: (ocr.flags || []).flatMap((item, row) => Array.isArray(item) ? item.map((flag) => ({ ...flag, row })) : [item]),
+      alignWarning: Boolean(ocr.alignWarning),
+    });
+  }
+
+  function editWritingRows(rows) {
+    updateWritingDraft({ ...writingDraft, rows, flags: [] });
+  }
+
   const skillQuestions = exam.questions.filter((item) => item.section === question.section);
   const skillIndex = skillQuestions.findIndex((item) => item.id === question.id);
   const questionNumber = question.section === "writing"
@@ -390,7 +445,26 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
           {question.section === "writing" ? (
             [51, 52].includes(Number(question.writingType)) ? <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {['(ㄱ)', '(ㄴ)'].map((label, index) => <label key={label} className="text-sm font-semibold text-gray-700">{label}<input maxLength={2499} value={(writingAnswers[question.id] ?? '').split('\n')[index] ?? ''} onChange={(event) => { const values = (writingAnswers[question.id] ?? '').split('\n'); values[index] = event.target.value; updateWritingAnswer(values.join('\n')); }} className="mt-2 w-full rounded-xl border p-3 font-normal" /></label>)}
-            </div> : <textarea value={writingAnswers[question.id] ?? ''} onChange={(event) => updateWritingAnswer(event.target.value)} maxLength={5000} rows={12} className="mt-5 w-full rounded-xl border p-3 text-sm leading-7" placeholder="Nhập bài viết của bạn" />
+            </div> : <div className="mt-5 space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => { setOcrBusy(false); setWritingMode("direct"); }} className={`rounded-xl px-4 py-2 text-sm font-semibold ${writingMode === "direct" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700"}`}>Nhập ô vuông 원고지</button>
+                <button type="button" onClick={() => setWritingMode("photo")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${writingMode === "photo" ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700"}`}>Tải ảnh viết tay</button>
+              </div>
+              {writingMode === "photo" && <WonGoJiImageUploader key={question.id} rows={writingDraft.rows.length} onRowsCountChange={resizeWritingRows} cols={writingDraft.cols} onColsCountChange={resizeWritingCols} onBusyChange={setOcrBusy} onRecognized={receiveWritingOcr} />}
+              {writingDraft.alignWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Khung ô vuông chưa được căn chỉnh rõ. Vui lòng kiểm tra và sửa nội dung nhận diện.</p>}
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <label htmlFor={`writing-row-count-${question.id}`} className="text-sm font-medium text-gray-700">Số dòng bài viết: {writingDraft.rows.length}</label>
+                <select id={`writing-row-count-${question.id}`} value={writingDraft.rows.length} onChange={(event) => resizeWritingRows(Number(event.target.value))} disabled={ocrBusy || submitting} className="rounded-lg border px-3 py-2 text-sm">
+                  {Array.from({ length: 40 }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} dòng</option>)}
+                </select>
+                <button type="button" onClick={() => resizeWritingRows(Math.min(40, writingDraft.rows.length + 4))} disabled={writingDraft.rows.length >= 40 || ocrBusy || submitting} className="rounded-lg border px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">+4 dòng</button>
+                <label htmlFor={`writing-col-count-${question.id}`} className="ml-2 text-sm font-medium text-gray-700">Số cột:</label>
+                <select id={`writing-col-count-${question.id}`} value={writingDraft.cols} onChange={(event) => resizeWritingCols(Number(event.target.value))} disabled={ocrBusy || submitting} className="rounded-lg border px-3 py-2 text-sm">
+                  {[20, 25].map((count) => <option key={count} value={count}>{count} cột</option>)}
+                </select>
+              </div>
+              <WonGoJiMatrix rows={writingDraft.rows} onChange={editWritingRows} flags={writingDraft.flags} disabled={ocrBusy || submitting} />
+            </div>
           ) : <fieldset className="mt-5 space-y-2.5">
             <legend className="sr-only">Chọn đáp án</legend>
             {question.options.map((option, optionIndex) => {

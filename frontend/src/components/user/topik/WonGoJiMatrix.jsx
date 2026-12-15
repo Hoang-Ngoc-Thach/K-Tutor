@@ -17,9 +17,9 @@ export default function WonGoJiMatrix({ rows, onChange, flags = [], disabled = f
     if (!row[0]) {
       setHint("");
       onChange(rows.map((current, index) => index === r ? [" ", ...current.slice(1)] : current));
-    } else if (!row[24]) {
+    } else if (!row[row.length - 1]) {
       setHint("");
-      onChange(rows.map((current, index) => index === r ? [" ", ...current.slice(0, 24)] : current));
+      onChange(rows.map((current, index) => index === r ? [" ", ...current.slice(0, -1)] : current));
     } else {
       setHint("Hãy xóa ô cuối dòng trước khi thụt đầu dòng để không mất nội dung.");
     }
