@@ -78,7 +78,7 @@ export default function TopikWritingPage({ examId, question, onBack }) {
     if (!hasText) {
       setResult({
         score: 0,
-        maxScore: ({ 51: 10, 52: 10, 53: 30, 54: 50 })[questionNumber],
+        maxScore: ({ 51: 20, 52: 20, 53: 30, 54: 50 })[questionNumber],
         criteria: [],
         overallFeedbackVi: "Bạn chưa làm câu này. Điểm câu hỏi là 0.",
         corrections: [],

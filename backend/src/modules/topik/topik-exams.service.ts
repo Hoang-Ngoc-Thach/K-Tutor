@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { readFile } from 'fs/promises';
+import { extname, resolve, sep } from 'path';
 import { CreateTopikExamDto } from './dto/create-topik-exam.dto';
 import { TopikQuestionDto } from './dto/topik-question.dto';
 import { UpdateTopikExamDto } from './dto/update-topik-exam.dto';
@@ -238,14 +240,63 @@ export class TopikExamsService {
       throw new BadRequestException('TOPIK_WRITING_ANSWER_INVALID');
     }
 
+    const image = question.imageUrl
+      ? await this.loadWritingImage(question.imageUrl)
+      : undefined;
     const result = await this.aiService.gradeWriting({
       questionNumber: question.writingType as 51 | 52 | 53 | 54,
       promptText: [question.text, question.writingInfo].filter((value) => value?.trim()).join('\n\n') || `TOPIK II Writing Question ${question.writingType}`,
       answerText: answer,
       modelEssay: question.modelEssay ?? undefined,
       gradingCriteria: question.gradingCriteria ?? undefined,
-    });
+    }, image);
     return { ...result, modelEssay: question.modelEssay };
+  }
+
+  private async loadWritingImage(imageUrl: string) {
+    try {
+      const parsedUrl = new URL(imageUrl);
+      const uploadMarker = '/uploads/';
+      const uploadIndex = parsedUrl.pathname.indexOf(uploadMarker);
+      let imageBuffer: Buffer;
+      let mimeType: string;
+
+      if (uploadIndex >= 0) {
+        const relativePath = decodeURIComponent(parsedUrl.pathname.slice(uploadIndex + uploadMarker.length));
+        const segments = relativePath.split('/').filter(Boolean);
+        if (segments.some((segment) => segment === '.' || segment === '..')) return undefined;
+        const uploadsRoot = resolve(__dirname, '..', '..', '..', 'uploads');
+        const imagePath = resolve(uploadsRoot, ...segments);
+        if (!imagePath.startsWith(`${uploadsRoot}${sep}`)) return undefined;
+        mimeType = this.imageMimeType(imagePath);
+        if (!mimeType) return undefined;
+        imageBuffer = await readFile(imagePath);
+      } else if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'res.cloudinary.com') {
+        const response = await fetch(parsedUrl, { signal: AbortSignal.timeout(10000) });
+        if (!response.ok) return undefined;
+        mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return undefined;
+        const contentLength = Number(response.headers.get('content-length'));
+        if (Number.isFinite(contentLength) && contentLength > 10_000_000) return undefined;
+        imageBuffer = Buffer.from(await response.arrayBuffer());
+        if (imageBuffer.byteLength > 10_000_000) return undefined;
+      } else {
+        return undefined;
+      }
+
+      if (imageBuffer.byteLength > 10_000_000) return undefined;
+      return { mimeType, data: imageBuffer.toString('base64') };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private imageMimeType(imagePath: string): string | undefined {
+    const extension = extname(imagePath).toLowerCase();
+    if (extension === '.jpg' || extension === '.jpeg') return 'image/jpeg';
+    if (extension === '.png') return 'image/png';
+    if (extension === '.webp') return 'image/webp';
+    return undefined;
   }
 
   // Used by the attempts service, which needs the correct answers.

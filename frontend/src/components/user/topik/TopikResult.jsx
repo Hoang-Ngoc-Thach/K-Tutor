@@ -15,6 +15,7 @@ const questionNumber = (question, index) => question.section === "writing"
 
 export default function TopikResult({ exam, answers, writingAnswers = {}, result, elapsedSec, onRetry }) {
   const audioRef = useRef(null);
+  const playRequestIdRef = useRef(0);
   const [selectedId, setSelectedId] = useState(exam.questions[0]?.id ?? null);
   const [scriptOpen, setScriptOpen] = useState({});
   const [explanationOpen, setExplanationOpen] = useState({});
@@ -38,14 +39,15 @@ export default function TopikResult({ exam, answers, writingAnswers = {}, result
   const playRange = async () => {
     const audio = audioRef.current;
     if (!audio || !selected || selected.audioStartSec == null || selected.audioEndSec == null) return;
-    if (playingId === selected.id) { audio.pause(); setPlayingId(null); return; }
+    if (playingId === selected.id) { playRequestIdRef.current += 1; audio.pause(); setPlayingId(null); return; }
+    const requestId = ++playRequestIdRef.current;
     audio.pause(); audio.currentTime = Number(selected.audioStartSec); setPlayingId(selected.id);
     audio.ontimeupdate = () => { if (audio.currentTime >= Number(selected.audioEndSec)) { audio.pause(); setPlayingId(null); } };
-    try { await audio.play(); } catch { setPlayingId(null); }
+    try { await audio.play(); } catch { if (playRequestIdRef.current === requestId) setPlayingId(null); }
   };
 
   return <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:px-6">
-    {exam.audioUrl && <audio ref={audioRef} src={exam.audioUrl} preload="metadata" className="hidden" />}
+    {exam.audioUrl && <audio ref={audioRef} src={exam.audioUrl} preload="metadata" onEnded={() => setPlayingId(null)} className="hidden" />}
     <section className="rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm sm:p-8">
       <p className="text-sm font-semibold text-emerald-700">{exam.title}</p>
       <p className="mt-3 text-5xl font-bold text-gray-900">{displayScore}<span className="text-xl font-semibold text-gray-400">/100</span></p>

@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Clock, FileQuestion, Play } from "lucide-react";
 import TopikTakingForm from "../../components/user/topik/TopikTakingForm";
 import TopikResult from "../../components/user/topik/TopikResult";
 import TopikWritingPage from "./TopikWritingPage";
-import { gradeTopikWritingAnswerRequest } from "../../api/topikExams";
 import {
+  gradeTopikWritingAnswerRequest,
   getTopikErrorMessage,
   getTopikExamRequest,
   submitTopikAttemptRequest,
@@ -25,6 +25,8 @@ export default function TopikExamPage() {
   const [examMode, setExamMode] = useState("practice");
   const [selectedSkills, setSelectedSkills] = useState(["listening", "reading", "writing"]);
   const [practiceDuration, setPracticeDuration] = useState(40);
+  const [practiceError, setPracticeError] = useState("");
+  const submissionCacheRef = useRef({ sessionKey: null, mcqResult: null, writingResults: new Map() });
 
   useEffect(() => {
     let active = true;
@@ -48,11 +50,16 @@ export default function TopikExamPage() {
   // Server chấm điểm. Ném lỗi (đã dịch sang tiếng Việt) để form làm bài
   // giữ nguyên bài làm và cho học viên thử nộp lại.
   async function handleSubmit({ answers, writingAnswers, elapsedSec }) {
+    const sessionKey = `${exam.id}:${attemptKey}`;
+    if (submissionCacheRef.current.sessionKey !== sessionKey) {
+      submissionCacheRef.current = { sessionKey, mcqResult: null, writingResults: new Map() };
+    }
+    const submissionCache = submissionCacheRef.current;
     let response = { review: [], score: 0, correct: 0, total: 0, durationSec: elapsedSec };
     const multipleChoiceQuestions = activeQuestions.filter((question) => question.section !== "writing");
-    if (multipleChoiceQuestions.length) {
+    if (multipleChoiceQuestions.length && !submissionCache.mcqResult) {
       try {
-        response = await submitTopikAttemptRequest(exam.id, {
+        submissionCache.mcqResult = await submitTopikAttemptRequest(exam.id, {
           answers,
           questionIds: multipleChoiceQuestions.map((question) => question.id),
           durationSec: elapsedSec,
@@ -61,14 +68,38 @@ export default function TopikExamPage() {
         throw new Error(getTopikErrorMessage(err));
       }
     }
+    if (multipleChoiceQuestions.length) response = submissionCache.mcqResult;
 
     // Đáp án và giải thích chỉ được trả về sau khi nộp bài.
     const review = new Map(response.review.map((item) => [item.questionId, item]));
-    const writingReviews = await Promise.all(activeQuestions.filter((question) => question.section === "writing" && writingAnswers?.[question.id]?.trim()).map(async (question) => {
-      const evaluation = await gradeTopikWritingAnswerRequest(exam.id, question.id, writingAnswers[question.id]);
-      return [question.id, evaluation];
-    }));
-    const writingEvaluationById = new Map(writingReviews);
+    const writingEvaluationById = new Map();
+    for (const question of activeQuestions.filter((item) => item.section === "writing")) {
+      if (submissionCache.writingResults.has(question.id)) {
+        writingEvaluationById.set(question.id, submissionCache.writingResults.get(question.id));
+        continue;
+      }
+      const answerText = writingAnswers?.[question.id] ?? "";
+      let evaluation;
+      if (!answerText.trim()) {
+        const writingType = Number(question.writingType);
+        evaluation = {
+          score: 0,
+          maxScore: writingType === 51 || writingType === 52 ? 20 : writingType === 53 ? 30 : 50,
+          criteria: [],
+          corrections: [],
+          overallFeedbackVi: "Chưa làm",
+          modelEssay: question.modelEssay ?? null,
+        };
+      } else {
+        try {
+          evaluation = await gradeTopikWritingAnswerRequest(exam.id, question.id, answerText);
+        } catch (err) {
+          throw new Error(getTopikErrorMessage(err));
+        }
+      }
+      submissionCache.writingResults.set(question.id, evaluation);
+      writingEvaluationById.set(question.id, evaluation);
+    }
     const gradedExam = {
       ...exam,
       questions: activeQuestions.map((question) => ({
@@ -95,7 +126,14 @@ export default function TopikExamPage() {
   }
 
   function startExam() {
-    setAttemptKey((key) => key + 1);
+    if (examMode === "practice" && (!Number.isInteger(practiceDuration) || practiceDuration < 1 || practiceDuration > 300)) {
+      setPracticeError("Thời gian luyện tập phải là số nguyên từ 1 đến 300 phút.");
+      return;
+    }
+    setPracticeError("");
+    const nextAttemptKey = attemptKey + 1;
+    submissionCacheRef.current = { sessionKey: `${exam.id}:${nextAttemptKey}`, mcqResult: null, writingResults: new Map() };
+    setAttemptKey(nextAttemptKey);
     setOutcome(null);
     setPhase("taking");
   }
@@ -232,7 +270,7 @@ export default function TopikExamPage() {
           <label className={`cursor-pointer rounded-xl border p-4 ${examMode === "practice" ? "border-emerald-500 bg-emerald-50" : "border-gray-200"}`}><input type="radio" name="examMode" checked={examMode === "practice"} onChange={() => setExamMode("practice")} className="mr-2 accent-emerald-600" /><span className="text-sm font-bold">Chế độ Luyện tập</span><span className="mt-1 block pl-6 text-xs text-gray-600">Chọn kỹ năng và thời gian luyện tập.</span></label>
           <label className={`cursor-pointer rounded-xl border p-4 ${examMode === "exam" ? "border-emerald-500 bg-emerald-50" : "border-gray-200"}`}><input type="radio" name="examMode" checked={examMode === "exam"} onChange={() => setExamMode("exam")} className="mr-2 accent-emerald-600" /><span className="text-sm font-bold">Chế độ Thi thật (Thi thử)</span><span className="mt-1 block pl-6 text-xs text-gray-600">Làm toàn bộ kỹ năng trong thời gian đề thi.</span></label>
         </fieldset>
-        {examMode === "practice" && <div className="mt-4 rounded-xl border border-gray-200 p-4"><p className="text-sm font-semibold">Chọn kỹ năng luyện tập</p><div className="mt-3 flex flex-wrap gap-4">{[["listening", "Nghe"], ["reading", "Đọc"], ["writing", "Viết"]].filter(([skill]) => exam.questions.some((question) => question.section === skill)).map(([skill, label]) => <label key={skill} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedSkills.includes(skill)} onChange={(event) => setSelectedSkills((current) => event.target.checked ? [...current, skill] : current.filter((item) => item !== skill))} className="accent-emerald-600" />{label}</label>)}</div><label className="mt-4 flex items-center gap-3 text-sm">Thời gian (phút)<input type="number" min="1" max="300" value={practiceDuration} onChange={(event) => setPracticeDuration(Number(event.target.value))} className="w-24 rounded-lg border px-3 py-2" /></label></div>}
+        {examMode === "practice" && <div className="mt-4 rounded-xl border border-gray-200 p-4"><p className="text-sm font-semibold">Chọn kỹ năng luyện tập</p><div className="mt-3 flex flex-wrap gap-4">{[["listening", "Nghe"], ["reading", "Đọc"], ["writing", "Viết"]].filter(([skill]) => exam.questions.some((question) => question.section === skill)).map(([skill, label]) => <label key={skill} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedSkills.includes(skill)} onChange={(event) => setSelectedSkills((current) => event.target.checked ? [...current, skill] : current.filter((item) => item !== skill))} className="accent-emerald-600" />{label}</label>)}</div><label className="mt-4 flex items-center gap-3 text-sm">Thời gian (phút)<input type="number" min="1" max="300" value={practiceDuration} onChange={(event) => { setPracticeDuration(Number(event.target.value)); setPracticeError(""); }} className="w-24 rounded-lg border px-3 py-2" /></label>{practiceError && <p role="alert" className="mt-2 text-sm text-red-700">{practiceError}</p>}</div>}
 
         {examMode === "practice" && listeningCount > 0 && hasExamAudio && (
           <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">

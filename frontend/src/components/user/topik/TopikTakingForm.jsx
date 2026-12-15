@@ -13,6 +13,19 @@ import TopikQuestionPalette from "./TopikQuestionPalette";
 import { OPTION_MARKS, formatClock, sectionLabel } from "./topikUtils";
 
 const currentTime = () => Date.now();
+const serializeWritingAnswers = (questions, answers) => Object.fromEntries(
+  questions.filter((question) => question.section === "writing").map((question) => {
+    const answer = answers[question.id] ?? "";
+    if ([51, 52].includes(Number(question.writingType))) {
+      const [first = "", second = ""] = answer.split("\n");
+      const hasAnswer = Boolean(first.trim() || second.trim());
+      return [question.id, hasAnswer
+        ? `(${String.fromCharCode(0x3131)}) ${first.trim()}\n(${String.fromCharCode(0x3134)}) ${second.trim()}`
+        : ""];
+    }
+    return [question.id, answer.trim()];
+  }),
+);
 
 function waitForLoadedMetadata(audio) {
   if (audio.readyState >= 1) return Promise.resolve();
@@ -62,7 +75,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
     const value = writingAnswers[item.id] ?? "";
     if ([51, 52].includes(Number(item.writingType))) {
       const [first, second] = value.split("\n");
-      return Boolean(first?.trim() && second?.trim());
+      return Boolean(first?.trim() || second?.trim());
     }
     return Boolean(value.trim());
   };
@@ -214,7 +227,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
       try {
         await onSubmit({
           answers,
-          writingAnswers,
+          writingAnswers: serializeWritingAnswers(exam.questions, writingAnswers),
           elapsedSec: Math.min(
             totalSeconds,
             Math.round((currentTime() - startedAt) / 1000),

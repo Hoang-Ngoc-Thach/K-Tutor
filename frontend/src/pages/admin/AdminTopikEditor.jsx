@@ -72,15 +72,15 @@ function getQuestionSourceNumber(question) {
 
 function parseBlankReferenceAnswers(modelEssay) {
   const value = String(modelEssay ?? "");
-  const firstMatch = value.match(/^\s*\(\u3131\)\s*([\s\S]*?)(?=\n\s*\(\u3134\)\s*|$)/);
-  const secondMatch = value.match(/(?:^|\n)\s*\(\u3134\)\s*([\s\S]*)$/);
+  const firstMatch = value.match(/^\s*\(\u3131\)[ \t]*([\s\S]*?)(?=\n[ \t]*\(\u3134\)[ \t]*|$)/);
+  const secondMatch = value.match(/(?:^|\n)[ \t]*\(\u3134\)[ \t]*([\s\S]*)$/);
   if (!firstMatch) return { first: value, second: "" };
-  return { first: firstMatch[1].trim(), second: secondMatch?.[1]?.trim() ?? "" };
+  return { first: firstMatch[1], second: secondMatch?.[1] ?? "" };
 }
 
 function serializeBlankReferenceAnswers(first, second) {
-  const firstAnswer = String(first ?? "").trim();
-  const secondAnswer = String(second ?? "").trim();
+  const firstAnswer = String(first ?? "");
+  const secondAnswer = String(second ?? "");
   if (!firstAnswer && !secondAnswer) return "";
   return `(${String.fromCharCode(0x3131)}) ${firstAnswer}${String.fromCharCode(10)}(${String.fromCharCode(0x3134)}) ${secondAnswer}`;
 }
@@ -1289,7 +1289,7 @@ export default function AdminTopikEditor() {
                       className={`${inputClass} max-w-40`}
                     />
                   </Field>)}
-                  {!(currentQuestion.section === "writing" && [53, 54].includes(Number(currentQuestion.writingType))) && <Field label="N&#7897;i dung c&#226;u h&#7887;i / &#273;&#7873; b&#224;i">
+                  {!(currentQuestion.section === "writing" && [51, 52].includes(Number(currentQuestion.writingType))) && <Field label="N&#7897;i dung c&#226;u h&#7887;i / &#273;&#7873; b&#224;i">
                     <textarea
                       rows={4}
                       value={currentQuestion.text}
