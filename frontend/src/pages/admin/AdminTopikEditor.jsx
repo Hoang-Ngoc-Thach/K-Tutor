@@ -394,32 +394,6 @@ export default function AdminTopikEditor() {
     });
   }
 
-  function importScannedQuestions(questions) {
-    if (!Array.isArray(questions) || questions.length === 0) return;
-    const imported = questions.map((question) => {
-      const writingType = question.writingType ?? (activeSection === "writing" ? 51 : null);
-      return {
-        ...createEmptyQuestion(activeSection),
-        section: activeSection,
-        text: question.text ?? "",
-        passage: question.passage ?? "",
-        script: question.script ?? "",
-        options: Array.isArray(question.options)
-          ? [...question.options, "", "", "", ""].slice(0, 4)
-          : ["", "", "", ""],
-        category: question.category ?? "",
-        writingType,
-        writingInfo: question.writingInfo ?? "",
-        minCharacters: writingType === 53 ? 200 : writingType === 54 ? 600 : null,
-        maxCharacters: writingType === 53 ? 300 : writingType === 54 ? 700 : null,
-        sourceNumber: getQuestionSourceNumber(question),
-      };
-    });
-    setForm((previous) => ({ ...previous, questions: [...previous.questions, ...imported] }));
-    setCurrentQuestionIndex(form.questions.length);
-    markChanged();
-  }
-
   function applyParsedQuestionValues(items, field, label, targetSection) {
     if (!Array.isArray(items) || items.length === 0) {
       setMediaError(`Không tìm thấy ${label} hợp lệ trong PDF.`);
@@ -973,7 +947,6 @@ export default function AdminTopikEditor() {
             strictSection
             onApplySingleQuestion={applyScannedQuestion}
             onApplyQuestionImage={applyScannedImage}
-            onImportPageQuestions={importScannedQuestions}
             onApplyAnswers={applyScannedAnswers}
             onApplyScripts={applyScannedScripts}
           />
@@ -1431,28 +1404,6 @@ export default function AdminTopikEditor() {
                       )}
                     </div>
                   </Field>
-
-                  {!(currentQuestion.section === "writing" && [53, 54].includes(Number(currentQuestion.writingType))) && (<Field label="D&#7841;ng c&#226;u h&#7887;i">
-                    <input
-                      type="text"
-                      maxLength={100}
-                      list="topik-question-categories"
-                      value={currentQuestion.category ?? ""}
-                      onChange={(event) =>
-                        updateQuestion(currentQuestionIndex, {
-                          category: event.target.value,
-                        })
-                      }
-                      placeholder="Ví dụ: Hội thoại ngắn"
-                      className={inputClass}
-                    />
-                    <datalist id="topik-question-categories">
-                      <option value="Chọn tranh" />
-                      <option value="Hội thoại ngắn" />
-                      <option value="Hội thoại dài" />
-                      <option value="Đọc hiểu" />
-                    </datalist>
-                  </Field>)}
 
                   {currentQuestion.section === "listening" && form.audioUrl && (
                     <div className="grid gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-4 md:grid-cols-2">

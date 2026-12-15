@@ -32,13 +32,14 @@ function waitForLoadedMetadata(audio) {
 
 // Form làm bài: câu hỏi trắc nghiệm, đồng hồ đếm ngược, bảng số câu, nộp bài.
 // onSubmit({ answers, elapsedSec }) được gọi khi học viên nộp hoặc hết giờ.
-export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit, onQuit }) {
-  const totalSeconds = exam.durationMinutes * 60;
+export default function TopikTakingForm({ exam, audioMode = "practice", durationMinutes, onSubmit, onQuit }) {
+  const totalSeconds = (durationMinutes ?? exam.durationMinutes) * 60;
   const { speak } = useSpeak();
   const [startedAt] = useState(currentTime);
   const [remaining, setRemaining] = useState(totalSeconds);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
+  const [writingAnswers, setWritingAnswers] = useState({});
   const [flagged, setFlagged] = useState([]);
   const [confirming, setConfirming] = useState(false);
   const [quitting, setQuitting] = useState(false);
@@ -57,7 +58,15 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
   const [audioError, setAudioError] = useState("");
 
   const question = exam.questions[currentIndex];
-  const answeredCount = Object.keys(answers).length;
+  const isWritingAnswered = (item) => {
+    const value = writingAnswers[item.id] ?? "";
+    if ([51, 52].includes(Number(item.writingType))) {
+      const [first, second] = value.split("\n");
+      return Boolean(first?.trim() && second?.trim());
+    }
+    return Boolean(value.trim());
+  };
+  const answeredCount = Object.keys(answers).length + exam.questions.filter((item) => item.section === "writing" && isWritingAnswered(item)).length;
   const unanswered = exam.questions.length - answeredCount;
   const isLast = currentIndex === exam.questions.length - 1;
   const hasAudio = Boolean(exam.audioUrl);
@@ -205,6 +214,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
       try {
         await onSubmit({
           answers,
+          writingAnswers,
           elapsedSec: Math.min(
             totalSeconds,
             Math.round((currentTime() - startedAt) / 1000),
@@ -233,6 +243,16 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
   function selectOption(optionIndex) {
     setAnswers((current) => ({ ...current, [question.id]: optionIndex }));
   }
+
+  function updateWritingAnswer(value) {
+    setWritingAnswers((current) => ({ ...current, [question.id]: value }));
+  }
+
+  const skillQuestions = exam.questions.filter((item) => item.section === question.section);
+  const skillIndex = skillQuestions.findIndex((item) => item.id === question.id);
+  const questionNumber = question.section === "writing"
+    ? ([51, 52, 53, 54].includes(Number(question.writingType)) ? Number(question.writingType) : 51 + skillIndex)
+    : skillIndex + 1;
 
   function clearAnswer() {
     setAnswers((current) => {
@@ -291,7 +311,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
-                Câu {currentIndex + 1}/{exam.questions.length}
+                Câu {questionNumber}
               </span>
               <span className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
                 {sectionLabel(question.section)}
@@ -344,11 +364,21 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
             </blockquote>
           )}
 
+          {question.section === "writing" && question.writingInfo && (
+            <p className="mt-4 whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-sm leading-relaxed text-gray-800">
+              {question.writingInfo}
+            </p>
+          )}
+
           {question.imageUrl && (
             <img src={question.imageUrl} alt={`Hình minh họa câu ${currentIndex + 1}`} className="mt-5 max-h-80 w-full rounded-xl border border-gray-200 object-contain" />
           )}
 
-          <fieldset className="mt-5 space-y-2.5">
+          {question.section === "writing" ? (
+            [51, 52].includes(Number(question.writingType)) ? <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {['(ㄱ)', '(ㄴ)'].map((label, index) => <label key={label} className="text-sm font-semibold text-gray-700">{label}<input maxLength={2499} value={(writingAnswers[question.id] ?? '').split('\n')[index] ?? ''} onChange={(event) => { const values = (writingAnswers[question.id] ?? '').split('\n'); values[index] = event.target.value; updateWritingAnswer(values.join('\n')); }} className="mt-2 w-full rounded-xl border p-3 font-normal" /></label>)}
+            </div> : <textarea value={writingAnswers[question.id] ?? ''} onChange={(event) => updateWritingAnswer(event.target.value)} maxLength={5000} rows={12} className="mt-5 w-full rounded-xl border p-3 text-sm leading-7" placeholder="Nhập bài viết của bạn" />
+          ) : <fieldset className="mt-5 space-y-2.5">
             <legend className="sr-only">Chọn đáp án</legend>
             {question.options.map((option, optionIndex) => {
               const selected = answers[question.id] === optionIndex;
@@ -375,7 +405,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
                 </label>
               );
             })}
-          </fieldset>
+          </fieldset>}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-5">
             <button
@@ -443,9 +473,10 @@ export default function TopikTakingForm({ exam, audioMode = "practice", onSubmit
             {exam.questions.length} câu
           </p>
 
-          <TopikQuestionPalette
+        <TopikQuestionPalette
             questions={exam.questions}
             answers={answers}
+            writingAnswers={writingAnswers}
             flagged={flagged}
             currentIndex={currentIndex}
             onJump={setCurrentIndex}

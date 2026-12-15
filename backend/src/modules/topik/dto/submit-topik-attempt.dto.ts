@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsInt,
+  IsOptional,
   IsUUID,
   Max,
   Min,
@@ -21,6 +22,12 @@ export class TopikAnswerDto {
 }
 
 export class SubmitTopikAttemptDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID(undefined, { each: true })
+  questionIds?: string[];
+
   // Only answered questions are sent; the rest count as wrong.
   @IsArray()
   @ArrayMaxSize(200)

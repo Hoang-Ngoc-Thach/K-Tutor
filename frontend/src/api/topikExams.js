@@ -120,7 +120,7 @@ export function getTopikAttemptsRequest() {
 
 // Server chấm điểm. answers: { [questionId]: optionIndex }.
 // Trả về { score, correct, total, durationSec, review: [{ questionId, answerIndex, explanation }] }.
-export function submitTopikAttemptRequest(examId, { answers, durationSec }) {
+export function submitTopikAttemptRequest(examId, { answers, questionIds, durationSec }) {
   return apiFetch(`/topik-exams/${examId}/submit`, {
     method: "POST",
     body: {
@@ -128,6 +128,7 @@ export function submitTopikAttemptRequest(examId, { answers, durationSec }) {
         questionId,
         answerIndex,
       })),
+      questionIds,
       durationSec,
     },
   });

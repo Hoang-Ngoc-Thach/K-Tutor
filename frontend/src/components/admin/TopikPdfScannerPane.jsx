@@ -20,7 +20,6 @@ export default function TopikPdfScannerPane({
   strictSection = false,
   onApplySingleQuestion,
   onApplyQuestionImage,
-  onImportPageQuestions,
   onApplyAnswers,
   onApplyScripts,
 }) {
@@ -194,16 +193,6 @@ export default function TopikPdfScannerPane({
     });
   }
 
-  async function scanPage() {
-    return runAction(async (isCurrent) => {
-      if (!canvasRef.current) throw new Error("Vui lòng mở tệp đề thi PDF trước.");
-      const imageBase64 = canvasRef.current.toDataURL("image/png").split(",")[1];
-      const data = await ocrTopikQuestionRequest({ imageBase64, mimeType: "image/png", mode: "page", defaultSection, strictSection });
-      if (isCurrent()) onImportPageQuestions(data.questions ?? []);
-      return `Đã nhập ${data.questions?.length ?? 0} câu từ trang hiện tại.`;
-    });
-  }
-
   async function extractText(file) {
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     try {
@@ -298,7 +287,6 @@ export default function TopikPdfScannerPane({
       <div className="grid gap-2 sm:grid-cols-2">
         <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={scanRegion} className="rounded-xl bg-emerald-800 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Quét vùng vào câu hiện tại</button>
         <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={saveRegionImage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Lưu vùng thành ảnh câu hỏi</button>
-        <button type="button" disabled={busy || rendering || !pageCount} onClick={scanPage} className="rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Quét cả trang</button>
         {defaultSection === "listening" && (
           <button type="button" disabled={busy || rendering || !pageCount || !currentQuestion} onClick={scanTranscript} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-900 disabled:opacity-50">Quét vùng lời thoại</button>
         )}

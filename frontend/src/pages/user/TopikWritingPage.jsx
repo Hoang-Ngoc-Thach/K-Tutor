@@ -65,20 +65,30 @@ export default function TopikWritingPage({ examId, question, onBack }) {
     setFlags((ocr.flags || []).flatMap((item, row) => Array.isArray(item) ? item.map((flag) => ({ ...flag, row })) : [item]));
     setAlignWarning(ocr.alignWarning);
   };
-  const minCharacters = question?.minCharacters ?? null;
-  const maxCharacters = question?.maxCharacters ?? null;
-  const answerLength = Array.from([blankAnswers.first, blankAnswers.second].join("\n")).length;
+  const answerLength = Array.from([51, 52].includes(questionNumber)
+    ? [blankAnswers.first, blankAnswers.second].join("\n")
+    : rows.map((row) => row.join("")).join("\n").trim()).length;
   const submit = async () => {
     const answerText = [51, 52].includes(questionNumber)
       ? `(ㄱ) ${blankAnswers.first.trim()}\n(ㄴ) ${blankAnswers.second.trim()}`
       : toAnswerText(rows);
-    if (!answerText) { setError("Vui lòng nhập nội dung bài viết trước khi nộp."); return; }
-    if ([51, 52].includes(questionNumber) && (!blankAnswers.first.trim() || !blankAnswers.second.trim())) {
-      setError("Vui lòng nhập câu trả lời cho cả hai chỗ trống (ㄱ) và (ㄴ).");
+    const hasText = [51, 52].includes(questionNumber)
+      ? Boolean(blankAnswers.first.trim() || blankAnswers.second.trim())
+      : Boolean(answerText.trim());
+    if (!hasText) {
+      setResult({
+        score: 0,
+        maxScore: ({ 51: 10, 52: 10, 53: 30, 54: 50 })[questionNumber],
+        criteria: [],
+        overallFeedbackVi: "Bạn chưa làm câu này. Điểm câu hỏi là 0.",
+        corrections: [],
+        modelEssay: question?.modelEssay ?? "",
+      });
+      setError("");
       return;
     }
-    if (question && (answerLength < minCharacters || answerLength > maxCharacters)) {
-      setError(`Bài viết cần từ ${minCharacters} đến ${maxCharacters} ký tự.`);
+    if (answerText.length > 5000) {
+      setError("Bài viết không được vượt quá 5000 ký tự.");
       return;
     }
     const requestId = ++gradeRequestIdRef.current;
@@ -119,7 +129,7 @@ export default function TopikWritingPage({ examId, question, onBack }) {
       </select>
     </div>
     <WonGoJiMatrix rows={rows} onChange={editRows} flags={flags} disabled={ocrBusy || busy} />
-    {question && <p className="text-sm text-gray-600">Số ký tự: {answerLength} / {minCharacters}–{maxCharacters}</p>}
+    {question && <p className="text-sm text-gray-600">Số ký tự: {answerLength}</p>}
     </>}
     {error && <p className="text-sm text-red-600">{error}</p>}<button onClick={submit} disabled={busy || ocrBusy} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang chấm bài..." : "Nộp bài chấm điểm AI"}</button>
     {result && <section className="space-y-5 rounded-2xl bg-white p-6 shadow-sm"><div><p className="text-sm text-gray-500">Điểm AI</p><p className="text-4xl font-bold text-emerald-700">{result.score}<span className="text-lg text-gray-400"> / {result.maxScore}</span></p></div><div className="grid gap-3 md:grid-cols-2">{result.criteria.map((item, index) => <article key={`${item.name}-${index}`} className="rounded-xl border p-4"><div className="flex justify-between font-semibold"><span>{item.name}</span><span>{item.score}/{item.maxScore}</span></div><p className="mt-2 text-sm text-gray-600">{item.commentVi}</p></article>)}</div><div><h2 className="font-semibold">Nhận xét chung</h2><p className="mt-1 text-sm text-gray-700">{result.overallFeedbackVi}</p></div><div><h2 className="font-semibold">Gợi ý sửa câu</h2>{result.corrections.map((item, index) => <p key={index} className="mt-2 rounded-lg bg-gray-50 p-3 text-sm"><span className="text-red-700">{item.original}</span> → <span className="font-semibold text-emerald-700">{item.corrected}</span><br />{item.explanationVi}</p>)}</div><div><h2 className="font-semibold">Bài tham khảo</h2><p className="mt-2 whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-sm leading-7">{result.modelEssay}</p></div></section>}

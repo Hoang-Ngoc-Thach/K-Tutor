@@ -234,12 +234,8 @@ export class TopikExamsService {
     }
 
     const answer = answerText.trim();
-    const characterCount = Array.from(answer).length;
-    if (
-      characterCount < (question.minCharacters ?? 1) ||
-      characterCount > (question.maxCharacters ?? 5000)
-    ) {
-      throw new BadRequestException('TOPIK_WRITING_LENGTH_INVALID');
+    if (!answer || answer.length > 5000) {
+      throw new BadRequestException('TOPIK_WRITING_ANSWER_INVALID');
     }
 
     const result = await this.aiService.gradeWriting({
