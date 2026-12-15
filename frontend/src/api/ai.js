@@ -26,6 +26,10 @@ export function gradeWritingRequest(body) {
   return apiFetch("/ai/topik/grade-writing", { method: "POST", body });
 }
 
+export function explainTopikQuestionRequest(body) {
+  return apiFetch("/ai/topik/explain-question", { method: "POST", body });
+}
+
 export function getAiErrorMessage(error) {
   if (!(error instanceof ApiError)) return "Không thể xử lý yêu cầu AI lúc này. Vui lòng thử lại.";
   if (error.status === 0) return "Không thể kết nối tới máy chủ. Vui lòng thử lại sau.";

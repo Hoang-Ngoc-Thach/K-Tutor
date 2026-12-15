@@ -1,10 +1,13 @@
 import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { readFile } from 'fs/promises';
+import { extname, resolve, sep } from 'path';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TranslationCache } from './entities/translation-cache.entity';
 import { GeminiService } from './gemini.service';
 import { OcrTopikQuestionDto } from './dto/ocr-topik-question.dto';
 import { GradeWritingDto, OcrWritingDto } from './dto/writing-ai.dto';
+import { ExplainTopikQuestionDto } from './dto/explain-topik-question.dto';
 import { VisionIdentifyDto } from './dto/vision-identify.dto';
 import { VisionChatDto } from './dto/vision-chat.dto';
 
@@ -110,7 +113,7 @@ export class AiService {
 
   async ocrTopikQuestion(dto: OcrTopikQuestionDto) {
     const generated = await this.geminiService.generateJsonWithParts([
-      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"questionNumber":1,"section":"reading|listening|writing","writingType":51,"writingInfo":null,"text":"question text","passage":null,"options":["A","B","C","D"],"category":null,"script":null}]}. Preserve Korean text and the original printed question number when visible; use null when no number is visible. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. ${dto.strictSection ? `Every question MUST use section "${dto.defaultSection}".` : ''} For writing questions, include writingType 51, 52, 53, or 54 and writingInfo when visible. Passage/category/script/writingInfo must be strings or null. Options must contain four strings when present.` },
+      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"questionNumber":1,"section":"reading|listening|writing","writingType":51,"writingInfo":null,"text":"instruction or shared header","passage":"specific question sentence or reading passage","options":["A","B","C","D"],"category":null,"script":null}]}. Map text ONLY to a shared instruction/header line applying to one or more questions (for example "※ [49~50] 다음을 듣고 물음에 답하십시오. (각 2점)" or "※ [1~2] ..."). Map passage to the specific question sentence or reading passage. Map options to the four answer choices in displayed order. Never put answer choices into text or passage. Preserve Korean text and the original printed question number when visible; use null when no number is visible. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. ${dto.strictSection ? `Every question MUST use section "${dto.defaultSection}".` : ''} For writing questions, include writingType 51, 52, 53, or 54 and writingInfo when visible. Passage/category/script/writingInfo must be strings or null. Options must contain four strings when present.` },
       { inlineData: { mimeType: dto.mimeType, data: dto.imageBase64 } },
     ]);
     try {
@@ -146,6 +149,87 @@ export class AiService {
     } catch {
       throw new BadGatewayException('AI_SERVICE_FAILED');
     }
+  }
+
+  async explainTopikQuestion(dto: ExplainTopikQuestionDto) {
+    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [{
+      text: this.buildTopikExplanationPrompt(dto),
+    }];
+    if (dto.imageUrl) {
+      const image = await this.loadQuestionImage(dto.imageUrl);
+      if (image) parts.push({ inlineData: image });
+    }
+    const generated = await this.geminiService.generateJsonWithParts(parts);
+    if (typeof generated.explanationVi !== 'string' || !generated.explanationVi.trim()) {
+      throw new BadGatewayException('AI_SERVICE_FAILED');
+    }
+    return { explanationVi: generated.explanationVi.trim() };
+  }
+
+  private buildTopikExplanationPrompt(dto: ExplainTopikQuestionDto): string {
+    const options = dto.options?.map((option, index) => `${String.fromCharCode(65 + index)}. ${option}`).join('\n') ?? '';
+    const correctAnswer = dto.correctAnswerIndex === undefined
+      ? ''
+      : `Đáp án đúng: ${String.fromCharCode(65 + dto.correctAnswerIndex)}${dto.options?.[dto.correctAnswerIndex] ? `. ${dto.options[dto.correctAnswerIndex]}` : ''}`;
+    const selectedAnswer = dto.selectedAnswerIndex === undefined
+      ? ''
+      : `Đáp án người học chọn: ${String.fromCharCode(65 + dto.selectedAnswerIndex)}${dto.options?.[dto.selectedAnswerIndex] ? `. ${dto.options[dto.selectedAnswerIndex]}` : ''}`;
+    const writingInstruction = dto.section === 'writing'
+      ? dto.referenceAnswer?.trim()
+        ? 'Đây là câu viết. Hãy so sánh bài làm của học viên với đáp án tham khảo về nội dung và cách diễn đạt; nêu điểm tốt, lỗi ngữ pháp/từ vựng và gợi ý sửa ngắn gọn bằng tiếng Việt. Không yêu cầu trùng khớp nguyên văn.'
+        : 'Đây là câu viết. Đánh giá bài làm theo tiêu chí TOPIK II phù hợp với yêu cầu đề; nêu điểm tốt, lỗi ngữ pháp/từ vựng và gợi ý sửa ngắn gọn bằng tiếng Việt.'
+      : 'Giải thích ngắn gọn bằng tiếng Việt vì sao đáp án đúng phù hợp. Nếu đáp án người học chọn khác đáp án đúng, giải thích ngắn gọn vì sao lựa chọn đó chưa đúng.';
+    const studentAnswer = dto.section === 'writing' ? `\nBài làm của học viên: ${dto.studentAnswer?.trim() || 'Chưa làm'}` : '';
+    const referenceAnswer = dto.section === 'writing' && dto.referenceAnswer?.trim()
+      ? `\nĐáp án tham khảo của quản trị viên: ${dto.referenceAnswer}`
+      : '';
+    return `Bạn là gia sư TOPIK. ${writingInstruction} Chỉ trả về JSON với trường explanationVi là một lời giải thích tiếng Việt ngắn gọn.\nPhần thi: ${dto.section}\nĐề bài: ${dto.text ?? ''}\nNội dung câu hỏi / đoạn văn: ${dto.passage ?? ''}\nLời thoại: ${dto.script ?? ''}${studentAnswer}${referenceAnswer}\nCác lựa chọn:\n${options}\n${correctAnswer}\n${selectedAnswer}`;
+  }
+
+  private async loadQuestionImage(imageUrl: string): Promise<{ mimeType: string; data: string } | undefined> {
+    try {
+      const parsedUrl = new URL(imageUrl);
+      const uploadMarker = '/uploads/';
+      const uploadIndex = parsedUrl.pathname.indexOf(uploadMarker);
+      let imageBuffer: Buffer;
+      let mimeType: string;
+
+      if (uploadIndex >= 0) {
+        const relativePath = decodeURIComponent(parsedUrl.pathname.slice(uploadIndex + uploadMarker.length));
+        const segments = relativePath.split('/').filter(Boolean);
+        if (segments.some((segment) => segment === '.' || segment === '..')) return undefined;
+        const uploadsRoot = resolve(__dirname, '..', '..', '..', 'uploads');
+        const imagePath = resolve(uploadsRoot, ...segments);
+        if (!imagePath.startsWith(`${uploadsRoot}${sep}`)) return undefined;
+        mimeType = this.imageMimeType(imagePath);
+        if (!mimeType) return undefined;
+        imageBuffer = await readFile(imagePath);
+      } else if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'res.cloudinary.com') {
+        const response = await fetch(parsedUrl, { signal: AbortSignal.timeout(10000) });
+        if (!response.ok) return undefined;
+        mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return undefined;
+        const contentLength = Number(response.headers.get('content-length'));
+        if (Number.isFinite(contentLength) && contentLength > 10_000_000) return undefined;
+        imageBuffer = Buffer.from(await response.arrayBuffer());
+        if (imageBuffer.byteLength > 10_000_000) return undefined;
+      } else {
+        return undefined;
+      }
+
+      if (imageBuffer.byteLength > 10_000_000) return undefined;
+      return { mimeType, data: imageBuffer.toString('base64') };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private imageMimeType(imagePath: string): string | undefined {
+    const extension = extname(imagePath).toLowerCase();
+    if (extension === '.jpg' || extension === '.jpeg') return 'image/jpeg';
+    if (extension === '.png') return 'image/png';
+    if (extension === '.webp') return 'image/webp';
+    return undefined;
   }
 
   async parseTopikAnswers(dto: { text?: string; pages?: Array<{ imageBase64: string; mimeType: string }> }) {

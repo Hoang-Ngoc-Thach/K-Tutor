@@ -10,6 +10,7 @@ import { TranslateTextDto } from './dto/translate-text.dto';
 import { OcrTopikQuestionDto } from './dto/ocr-topik-question.dto';
 import { ParseTopikTextDto } from './dto/parse-topik-text.dto';
 import { GradeWritingDto, OcrWritingDto } from './dto/writing-ai.dto';
+import { ExplainTopikQuestionDto } from './dto/explain-topik-question.dto';
 import { VisionIdentifyDto } from './dto/vision-identify.dto';
 import { VisionChatDto } from './dto/vision-chat.dto';
 
@@ -22,6 +23,13 @@ export class AiController {
   @ResponseMessage('Translate text successfully')
   translateText(@Body() dto: TranslateTextDto) {
     return this.aiService.translateText(dto.text);
+  }
+
+  @Post('topik/explain-question')
+  @UseGuards(JwtAuthGuard)
+  @ResponseMessage('Explain TOPIK question successfully')
+  explainTopikQuestion(@Body() dto: ExplainTopikQuestionDto) {
+    return this.aiService.explainTopikQuestion(dto);
   }
 
   @Post('topik/ocr-question')

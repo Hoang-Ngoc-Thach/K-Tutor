@@ -217,6 +217,14 @@ Admin PDF scanner endpoints (admin role required):
 
 OCR question options are normalized to four strings. Missing/unusable OCR question content returns `502 AI_SERVICE_FAILED`; unknown section values use `defaultSection` or `reading`. When `strictSection` is true, all OCR questions use `defaultSection`. Empty text/options are allowed for image-led or shared-instruction questions when another question field contains content. Answer and script entries with invalid question numbers or answer indexes are discarded.
 
+Authenticated users can request a short Gemini explanation after answering a question:
+
+| Method | Path | Body | Success `data` | Errors |
+| ------ | ---- | ---- | -------------- | ------ |
+| POST | `/ai/topik/explain-question` | `{ section: reading\|listening\|writing, text?, passage?, script?, studentAnswer?, referenceAnswer?, options?: [up to 4 strings], correctAnswerIndex?: 0-3, selectedAnswerIndex?: 0-3, imageUrl? }`; text is limited to 1,000 characters, passage to 5,000, script and student answer to 3,000 and 5,000 respectively, reference answer to 10,000, and image URL to 2,048 | `{ explanationVi }` | 400 validation, 401, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
+
+The endpoint explains why the correct choice is right and, when applicable, why the learner's choice is wrong. For writing questions it compares the learner's answer with the reference answer, or TOPIK II criteria when no reference answer exists. Readable local upload or Cloudinary images are sent to Gemini; unreadable or unsupported image URLs fall back to text-only explanation.
+
 Error codes: `TOPIK_EXAM_NOT_FOUND` (404), `TOPIK_EXAM_TITLE_EXISTS` (409), `TOPIK_LISTENING_SCRIPT_REQUIRED`, `TOPIK_OPTIONS_DUPLICATED`, `TOPIK_OPTIONS_REQUIRED`, `TOPIK_WRITING_FIELDS_REQUIRED`, `TOPIK_WRITING_LENGTH_INVALID`, `TOPIK_WRITING_QUESTION_NOT_FOUND`, `TOPIK_INVALID_ANSWER` (400).
 
 ## 8. AI chat with feedback (Proposed)
