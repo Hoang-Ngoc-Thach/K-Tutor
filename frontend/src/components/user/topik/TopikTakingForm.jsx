@@ -12,15 +12,10 @@ import useSpeak from "../../../hooks/useSpeak";
 import TopikQuestionPalette from "./TopikQuestionPalette";
 import WonGoJiImageUploader from "./WonGoJiImageUploader";
 import WonGoJiMatrix from "./WonGoJiMatrix";
-import { OPTION_MARKS, formatClock, sectionLabel } from "./topikUtils";
+import { OPTION_MARKS, formatClock, sectionLabel, serializeWonGoJiRows } from "./topikUtils";
 
 const currentTime = () => Date.now();
 const blankWritingRows = (count, cols) => Array.from({ length: count }, () => Array(cols).fill(""));
-const serializeWritingMatrix = (rows) => rows.map((row) => {
-  const indented = row[0]?.startsWith(" ");
-  const line = row.join("").replace(/\s+/g, " ").trim();
-  return line ? `${indented ? "  " : ""}${line}` : "";
-}).filter(Boolean).join("\n");
 const createWritingDraft = () => ({ rows: blankWritingRows(12, 25), cols: 25, flags: [], alignWarning: false });
 const serializeWritingAnswers = (questions, answers) => Object.fromEntries(
   questions.filter((question) => question.section === "writing").map((question) => {
@@ -276,7 +271,7 @@ export default function TopikTakingForm({ exam, audioMode = "practice", duration
 
   function updateWritingDraft(nextDraft) {
     setWritingDrafts((current) => ({ ...current, [question.id]: nextDraft }));
-    updateWritingAnswer(serializeWritingMatrix(nextDraft.rows));
+    updateWritingAnswer(serializeWonGoJiRows(nextDraft.rows));
   }
 
   function resizeWritingRows(nextCount) {

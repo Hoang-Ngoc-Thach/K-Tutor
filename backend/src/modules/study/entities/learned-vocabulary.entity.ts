@@ -11,7 +11,6 @@ import { Vocabulary } from '../../learning/entities/vocabulary.entity';
 import { User } from '../../users/entities/user.entity';
 
 // A word the learner has marked as learned ("Đã nhớ"). Only these words are
-// used by the daily streak review.
 @Entity('learned_vocabularies')
 @Unique(['userId', 'vocabularyId'])
 export class LearnedVocabulary {

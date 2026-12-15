@@ -9,7 +9,6 @@ import FlashcardPage from "./pages/user/FlashcardPage";
 import GrammarPage from "./pages/user/GrammarPage";
 import TopicListPage from "./pages/user/TopicListPage";
 import VocabReviewPage from "./pages/user/VocabReviewPage";
-import StreakReviewPage from "./pages/user/StreakReviewPage";
 import TopikExamPage from "./pages/user/TopikExamPage";
 import TopikPracticePage from "./pages/user/TopikPracticePage";
 import PersonalFlashcardsPage from "./pages/user/PersonalFlashcardsPage";
@@ -72,14 +71,6 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <VocabReviewPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/streak"
-              element={
-                <ProtectedRoute>
-                  <StreakReviewPage />
                 </ProtectedRoute>
               }
             />

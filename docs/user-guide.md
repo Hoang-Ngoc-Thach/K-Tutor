@@ -14,12 +14,11 @@ Hướng dẫn sử dụng các tính năng đã triển khai trên hệ thống
 1. Vào **Chủ đề từ vựng** (`/topics`), chọn cấp độ (Sơ cấp, Trung cấp...).
 2. Mở một chủ đề để xem danh sách **Từ vựng** và **Ngữ pháp**:
    - **Flashcard**: bấm để lật thẻ xem nghĩa tiếng Việt, ví dụ và bấm biểu tượng loa để nghe phát âm tiếng Hàn (`ko-KR`).
-   - Đánh dấu **Đã nhớ** hoặc **Cần ôn** để lưu tiến độ và duy trì chuỗi học (**Ôn tập giữ chuỗi**).
+   - Đánh dấu **Đã nhớ** hoặc **Cần ôn** để lưu tiến độ.
    - **Ngữ pháp**: đọc giải thích chi tiết kèm câu ví dụ song ngữ Hàn – Việt.
 
 ### 1.3 Ôn tập từ vựng (`/review`)
 - Hỗ trợ các chế độ luyện tập tương tác: Trắc nghiệm, Ghép cặp, Gõ từ tiếng Hàn, Sắp xếp câu.
-- **Ôn tập giữ chuỗi** (`/daily-review`): hoàn thành 4 chặng mini-game từ các từ đã nhớ để tính chuỗi học trong ngày.
 
 ### 1.4 Flashcard cá nhân (`/my-flashcards`)
 1. Vào **Flashcard của tôi** trên thanh điều hướng bên trái.

@@ -9,8 +9,8 @@ import {
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
-// One row per learner per calendar day on which a daily review was finished.
-// The streak is computed from these rows.
+// Historical marker for a learner activity day.
+// Historical study activity used by reminder scheduling.
 @Entity('study_days')
 @Unique(['userId', 'date'])
 export class StudyDay {

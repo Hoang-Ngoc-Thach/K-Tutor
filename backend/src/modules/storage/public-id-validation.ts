@@ -7,13 +7,20 @@ const UUID_PATTERN =
 const PUBLIC_ID_PATTERNS: Record<StorageKind, RegExp[]> = {
   image: [
     new RegExp(`^images/${UUID_PATTERN}\\.(jpg|jpeg|png|webp)$`, 'i'),
-    new RegExp(`^ktutor/images/${UUID_PATTERN}$`, 'i'),
   ],
   audio: [
     new RegExp(`^audio/${UUID_PATTERN}\\.(mp3|m4a|aac|wav|ogg)$`, 'i'),
-    new RegExp(`^ktutor/audio/${UUID_PATTERN}$`, 'i'),
   ],
 };
+
+const LEGACY_PUBLIC_ID_PATTERNS: Record<StorageKind, RegExp> = {
+  image: new RegExp(`^ktutor/images/${UUID_PATTERN}$`, 'i'),
+  audio: new RegExp(`^ktutor/audio/${UUID_PATTERN}$`, 'i'),
+};
+
+export function isLegacyPublicId(publicId: string, kind: StorageKind): boolean {
+  return typeof publicId === 'string' && LEGACY_PUBLIC_ID_PATTERNS[kind].test(publicId);
+}
 
 export function validatePublicId(publicId: string, kind: StorageKind): void {
   const isValid =
@@ -25,7 +32,8 @@ export function validatePublicId(publicId: string, kind: StorageKind): void {
     !/^[a-z]:/i.test(publicId) &&
     !/%[0-9a-f]{2}/i.test(publicId) &&
     !publicId.includes('\0') &&
-    PUBLIC_ID_PATTERNS[kind].some((pattern) => pattern.test(publicId));
+    (PUBLIC_ID_PATTERNS[kind].some((pattern) => pattern.test(publicId)) ||
+      isLegacyPublicId(publicId, kind));
 
   if (!isValid) {
     throw new BadRequestException('INVALID_PUBLIC_ID');

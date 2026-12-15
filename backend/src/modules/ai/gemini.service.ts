@@ -1,5 +1,13 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 
+const GEMINI_MAX_ATTEMPTS = 3;
+const GEMINI_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const GEMINI_RETRY_DELAYS_MS = [400, 1200];
+
+function wait(milliseconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
 @Injectable()
 export class GeminiService {
   private readonly logger = new Logger(GeminiService.name);
@@ -21,25 +29,41 @@ export class GeminiService {
     if (!apiKey) throw new ServiceUnavailableException('AI_NOT_CONFIGURED');
 
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
-          },
-          body: JSON.stringify({
-            contents,
-            generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 },
-          }),
-        },
-      );
-      if (!response.ok) {
+      let response: Response | undefined;
+      for (let attempt = 0; attempt < GEMINI_MAX_ATTEMPTS; attempt += 1) {
+        try {
+          response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+              },
+              body: JSON.stringify({
+                contents,
+                generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 },
+              }),
+            },
+          );
+        } catch (error) {
+          if (attempt === GEMINI_MAX_ATTEMPTS - 1) throw error;
+          this.logger.warn(`Gemini request failed; retrying (${attempt + 1}/${GEMINI_MAX_ATTEMPTS - 1})`);
+          await wait(GEMINI_RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+
+        if (response.ok) break;
         const body = (await response.text()).slice(0, 1000);
-        this.logger.error(`Gemini HTTP ${response.status}: ${body}`);
-        throw new Error(`Gemini HTTP ${response.status}`);
+        if (!GEMINI_RETRYABLE_STATUSES.has(response.status) || attempt === GEMINI_MAX_ATTEMPTS - 1) {
+          this.logger.error(`Gemini HTTP ${response.status}: ${body}`);
+          throw new Error(`Gemini HTTP ${response.status}`);
+        }
+        this.logger.warn(`Gemini HTTP ${response.status}; retrying (${attempt + 1}/${GEMINI_MAX_ATTEMPTS - 1}): ${body}`);
+        await wait(GEMINI_RETRY_DELAYS_MS[attempt]);
       }
+
+      if (!response?.ok) throw new Error('Gemini request did not complete');
       let payload: any;
       try {
         payload = await response.json();

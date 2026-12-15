@@ -5,7 +5,6 @@ import TopikTakingForm from "../../components/user/topik/TopikTakingForm";
 import TopikResult from "../../components/user/topik/TopikResult";
 import TopikWritingPage from "./TopikWritingPage";
 import {
-  gradeTopikWritingAnswerRequest,
   getTopikErrorMessage,
   getTopikExamRequest,
   submitTopikAttemptRequest,
@@ -26,7 +25,7 @@ export default function TopikExamPage() {
   const [selectedSkills, setSelectedSkills] = useState(["listening", "reading", "writing"]);
   const [practiceDuration, setPracticeDuration] = useState(40);
   const [practiceError, setPracticeError] = useState("");
-  const submissionCacheRef = useRef({ sessionKey: null, mcqResult: null, writingResults: new Map() });
+  const submissionCacheRef = useRef({ sessionKey: null, mcqResult: null });
 
   useEffect(() => {
     let active = true;
@@ -52,7 +51,7 @@ export default function TopikExamPage() {
   async function handleSubmit({ answers, writingAnswers, elapsedSec }) {
     const sessionKey = `${exam.id}:${attemptKey}`;
     if (submissionCacheRef.current.sessionKey !== sessionKey) {
-      submissionCacheRef.current = { sessionKey, mcqResult: null, writingResults: new Map() };
+      submissionCacheRef.current = { sessionKey, mcqResult: null };
     }
     const submissionCache = submissionCacheRef.current;
     let response = { review: [], score: 0, correct: 0, total: 0, durationSec: elapsedSec };
@@ -72,34 +71,6 @@ export default function TopikExamPage() {
 
     // Đáp án và giải thích chỉ được trả về sau khi nộp bài.
     const review = new Map(response.review.map((item) => [item.questionId, item]));
-    const writingEvaluationById = new Map();
-    for (const question of activeQuestions.filter((item) => item.section === "writing")) {
-      if (submissionCache.writingResults.has(question.id)) {
-        writingEvaluationById.set(question.id, submissionCache.writingResults.get(question.id));
-        continue;
-      }
-      const answerText = writingAnswers?.[question.id] ?? "";
-      let evaluation;
-      if (!answerText.trim()) {
-        const writingType = Number(question.writingType);
-        evaluation = {
-          score: 0,
-          maxScore: writingType === 51 || writingType === 52 ? 20 : writingType === 53 ? 30 : 50,
-          criteria: [],
-          corrections: [],
-          overallFeedbackVi: "Chưa làm",
-          modelEssay: question.modelEssay ?? null,
-        };
-      } else {
-        try {
-          evaluation = await gradeTopikWritingAnswerRequest(exam.id, question.id, answerText);
-        } catch (err) {
-          throw new Error(getTopikErrorMessage(err));
-        }
-      }
-      submissionCache.writingResults.set(question.id, evaluation);
-      writingEvaluationById.set(question.id, evaluation);
-    }
     const gradedExam = {
       ...exam,
       questions: activeQuestions.map((question) => ({
@@ -107,7 +78,7 @@ export default function TopikExamPage() {
         answerIndex: review.get(question.id)?.answerIndex,
         explanation: review.get(question.id)?.explanation ?? "",
         writingAnswer: writingAnswers?.[question.id] ?? "",
-        writingEvaluation: writingEvaluationById.get(question.id) ?? null,
+        writingEvaluation: null,
       })),
     };
 
@@ -132,7 +103,7 @@ export default function TopikExamPage() {
     }
     setPracticeError("");
     const nextAttemptKey = attemptKey + 1;
-    submissionCacheRef.current = { sessionKey: `${exam.id}:${nextAttemptKey}`, mcqResult: null, writingResults: new Map() };
+    submissionCacheRef.current = { sessionKey: `${exam.id}:${nextAttemptKey}`, mcqResult: null };
     setAttemptKey(nextAttemptKey);
     setOutcome(null);
     setPhase("taking");

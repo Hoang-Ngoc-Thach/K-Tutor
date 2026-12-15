@@ -74,21 +74,14 @@ export function verificationEmail(input: {
 export interface ReminderContext {
   name: string;
   daysInactive: number;
-  learnedCount: number;
   hasStudiedBefore: boolean;
   appUrl: string; // frontend origin, no trailing slash
   unsubscribeUrl: string;
 }
 
-// Enough learned words to run the streak review (same rule as the app).
-const MIN_WORDS_FOR_REVIEW = 4;
-
 export function reminderEmail(context: ReminderContext): MailContent {
-  const canReview = context.learnedCount >= MIN_WORDS_FOR_REVIEW;
-  const buttonUrl = canReview
-    ? `${context.appUrl}/streak`
-    : `${context.appUrl}/topics`;
-  const buttonLabel = canReview ? 'Ôn tập 5 phút' : 'Chọn chủ đề để học';
+  const buttonUrl = `${context.appUrl}/topics`;
+  const buttonLabel = 'Tiếp tục học';
 
   const subject = context.hasStudiedBefore
     ? `${context.name} ơi, bạn đã ${context.daysInactive} ngày chưa học tiếng Hàn`
@@ -97,9 +90,7 @@ export function reminderEmail(context: ReminderContext): MailContent {
   const lead = context.hasStudiedBefore
     ? `Đã ${context.daysInactive} ngày bạn chưa quay lại K-Tutor. Học đều mỗi ngày giúp bạn nhớ từ lâu hơn.`
     : 'Bạn đã có tài khoản K-Tutor nhưng chưa bắt đầu học. Chỉ cần vài phút mỗi ngày là đủ.';
-  const suggestion = canReview
-    ? `Bạn có ${context.learnedCount} từ đã học đang chờ ôn tập. Một phiên ôn tập chỉ mất khoảng 5 phút và giúp bắt đầu lại chuỗi ngày học.`
-    : 'Hãy chọn một chủ đề, học bằng flashcard và bấm "Đã nhớ" ở các từ bạn thuộc để mở khóa ôn tập mỗi ngày.';
+  const suggestion = 'Hãy tiếp tục với chủ đề tiếng Hàn bạn đang học hoặc chọn một nội dung mới.';
 
   return {
     subject,

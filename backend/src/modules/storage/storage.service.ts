@@ -6,6 +6,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { STORAGE_DRIVER } from './storage.constants';
+import { isLegacyPublicId } from './public-id-validation';
 import {
   StorageDriver,
   StorageFile,
@@ -34,6 +35,9 @@ export class StorageService {
   }
 
   async delete(publicId: string, kind: StorageKind): Promise<void> {
+    // Old exams may still reference media hosted externally. Local storage has
+    // no corresponding file, so safely retain the record and skip deletion.
+    if (isLegacyPublicId(publicId, kind)) return;
     try {
       await this.driver.delete(publicId, kind);
     } catch (error) {

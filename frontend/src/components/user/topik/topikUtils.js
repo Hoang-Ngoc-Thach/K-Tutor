@@ -2,6 +2,19 @@
 
 export const TOPIK_LEVELS = ["TOPIK I", "TOPIK II"];
 
+export function serializeWonGoJiRows(rows) {
+  const lines = rows.map((row) => {
+    const indented = Boolean(row[0] && /^\s+$/.test(row[0]));
+    const lastFilled = row.reduce((last, cell, index) => cell.trim() ? index : last, -1);
+    if (lastFilled < 0) return "";
+    const firstCell = indented ? 1 : 0;
+    const text = row.slice(firstCell, lastFilled + 1).map((cell) => cell.trim() || " ").join("").replace(/[ \t]+$/, "");
+    return `${indented ? "  " : ""}${text}`;
+  });
+  const lastNonEmptyLine = lines.reduce((last, line, index) => line.trim() ? index : last, -1);
+  return lastNonEmptyLine < 0 ? "" : lines.slice(0, lastNonEmptyLine + 1).join("\n");
+}
+
 export const SECTIONS = [
   { value: "reading", label: "Đọc" },
   { value: "listening", label: "Nghe" },

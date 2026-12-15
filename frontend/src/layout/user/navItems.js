@@ -1,7 +1,6 @@
 import {
   ClipboardList,
   CloudRain,
-  Flame,
   Home,
   LayoutGrid,
   Layers,
@@ -13,6 +12,5 @@ export const USER_NAV_ITEMS = [
   { to: "/topics", label: "Chủ đề từ vựng", icon: LayoutGrid },
   { to: "/review", label: "Ôn tập từ vựng", icon: CloudRain },
   { to: "/my-flashcards", label: "Flashcard của tôi", icon: Layers },
-  { to: "/streak", label: "Ôn tập giữ chuỗi", icon: Flame },
   { to: "/topik", label: "Luyện thi TOPIK", icon: ClipboardList },
 ];

@@ -43,7 +43,7 @@ Implemented in `backend/src/modules/auth/` (`EmailVerificationService`), `mail/`
 
 - The token in the email link is random (32 bytes); only its SHA-256 hash is stored (`email_verification_tokens`). It expires after `EMAIL_VERIFICATION_TTL_HOURS` (default 24) and works once. The web app opens the link with a POST, not a GET, so mail scanners cannot use it up.
 - `resend-verification` answers the same way for unknown, verified and unverified emails, and ignores a second request within 60 seconds.
-- Study reminders run daily at 19:00 `Asia/Ho_Chi_Minh` (`@Cron` in `RemindersService`). A verified, unlocked learner who has not studied for `REMINDER_INACTIVE_DAYS` (3) days gets an email, at most one per `REMINDER_COOLDOWN_DAYS` (7) days and at most `REMINDER_MAX_IN_ROW` (3) in a row until they study again. "Studied" means any of: sign-up, marking a word learned, a review, a finished daily review. Every email has an unsubscribe link (`users.reminderEmails`). Run a single backend instance, or the job runs twice.
+- Study reminders run daily at 19:00 `Asia/Ho_Chi_Minh` (`@Cron` in `RemindersService`). A verified, unlocked learner who has not studied for `REMINDER_INACTIVE_DAYS` (3) days gets an email, at most one per `REMINDER_COOLDOWN_DAYS` (7) days and at most `REMINDER_MAX_IN_ROW` (3) in a row until they study again. "Studied" includes sign-up, marking a word learned, or completing a vocabulary review. Historical study-day records are still used for reminder eligibility. Every email has an unsubscribe link (`users.reminderEmails`). Run a single backend instance, or the job runs twice.
 - Email settings are in `.env` (`MAIL_*`). With no `MAIL_HOST` in development, emails are printed in the backend log; in production a missing `MAIL_HOST` makes sending fail.
 
 ## 3. Learning path
@@ -123,19 +123,14 @@ Grammar examples require non-empty `korean` and `meaning` strings of at most 500
 
 A review session does not change learned/not-learned state in v1.
 
-### 4.1 Learned words, streak and daily review (implemented)
+### 4.1 Learned words (implemented)
 
-Implemented in `backend/src/modules/study/` (tables `learned_vocabularies`, `study_days`). All endpoints need a logged-in user and only touch that user's own data.
+A word is marked as learned from a flashcard. The learner can list learned words or mark a set as learned/unlearned.
 
-A word is "learned" when the learner presses "Đã nhớ" on a flashcard ("Cần ôn" removes it). The daily review builds 4 stages, one per review game (`choice`, `builder`, `memory`, `typing`) in random order, each with up to 5 random learned words. Finishing all stages counts today toward the streak. Days are calendar days in `Asia/Ho_Chi_Minh` (`STUDY_TIMEZONE` in `streak.ts`). The streak stays alive until the end of the day after the last study day.
-
-| Method | Path                           | Notes                                                                                                                                                     | Success `data`                                                                                                           |
-| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/study/learned?topicId=`      | Learned words, optionally of one topic                                                                                                                    | `{ count, items: [{ vocabularyId, topicId }] }`                                                                          |
-| PUT    | `/study/learned`               | Body `{ vocabularyIds: [uuid] (1-500), learned: boolean }`. Idempotent. Unknown id -> `404 VOCABULARY_NOT_FOUND`                                          | `{ learnedCount }`                                                                                                       |
-| GET    | `/study/streak`                | Current and longest streak, whether today is done, last 7 days                                                                                            | `{ today, current, longest, studiedToday, last7Days: [{ date, studied }], learnedCount, minWords }`                      |
-| GET    | `/study/daily-review`          | Needs at least `minWords` (4) learned words, else `400 NOT_ENOUGH_LEARNED_WORDS`                                                                          | `{ date, stages: [{ game, words: [{ id, korean, meaning, pronunciation, topicId }] }], pool: [word] }`                   |
-| POST   | `/study/daily-review/complete` | Body `{ results: [{ vocabularyId, correct }] }` (1-200). Updates per-word counters and today's study day. Words not learned -> `400 INVALID_REVIEW_WORDS` | `{ ...streak, streakIncreased, session: { total, correct } }` (`streakIncreased` is false for a second session that day) |
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/study/learned` | List learned words; optional `topicId` filter |
+| PUT | `/study/learned` | Body `{ vocabularyIds: string[], learned: boolean }` |
 
 ### 4.2 Personal flashcards
 
@@ -223,7 +218,7 @@ Authenticated users can request a short Gemini explanation after answering a que
 | ------ | ---- | ---- | -------------- | ------ |
 | POST | `/ai/topik/explain-question` | `{ section: reading\|listening\|writing, text?, passage?, script?, studentAnswer?, referenceAnswer?, options?: [up to 4 strings], correctAnswerIndex?: 0-3, selectedAnswerIndex?: 0-3, imageUrl? }`; text is limited to 1,000 characters, passage to 5,000, script and student answer to 3,000 and 5,000 respectively, reference answer to 10,000, and image URL to 2,048 | `{ explanationVi }` | 400 validation, 401, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
 
-The endpoint explains why the correct choice is right and, when applicable, why the learner's choice is wrong. For writing questions it compares the learner's answer with the reference answer, or TOPIK II criteria when no reference answer exists. Readable local upload or Cloudinary images are sent to Gemini; unreadable or unsupported image URLs fall back to text-only explanation.
+The endpoint explains why the correct choice is right and, when applicable, why the learner's choice is wrong. For writing questions it compares the learner's answer with the reference answer, or TOPIK II criteria when no reference answer exists. Readable local upload images are sent to Gemini; unreadable or unsupported image URLs fall back to text-only explanation.
 
 Error codes: `TOPIK_EXAM_NOT_FOUND` (404), `TOPIK_EXAM_TITLE_EXISTS` (409), `TOPIK_LISTENING_SCRIPT_REQUIRED`, `TOPIK_OPTIONS_DUPLICATED`, `TOPIK_OPTIONS_REQUIRED`, `TOPIK_WRITING_FIELDS_REQUIRED`, `TOPIK_WRITING_LENGTH_INVALID`, `TOPIK_WRITING_QUESTION_NOT_FOUND`, `TOPIK_INVALID_ANSWER` (400).
 
@@ -259,7 +254,7 @@ Excel import (`POST /vocabularies/import`, `POST /grammars/import`): only the fi
 
 ## 10. Uploads
 
-Admin-only endpoints use `Authorization: Bearer <accessToken>` and the standard response envelope. Uploads are stored locally by default; configure Cloudinary as the alternate storage driver.
+Admin-only endpoints use `Authorization: Bearer <accessToken>` and the standard response envelope. Uploads are stored under the local `backend/uploads` directory.
 
 | Method | Path                   | Body / limits                                                                                         | Success `data`                                      | Errors |
 | ------ | ---------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------ |
@@ -267,7 +262,9 @@ Admin-only endpoints use `Authorization: Bearer <accessToken>` and the standard 
 | POST   | `/admin/uploads/audio` | `multipart/form-data`, field `file`; MP3, M4A/AAC, WAV or OGG; maximum 90 MB                         | `{ url, publicId, kind: "audio", bytes, mimeType }` (201) | 400 `FILE_REQUIRED`, 400 `UNSUPPORTED_FILE_TYPE`, 413 `FILE_TOO_LARGE`, 502 `STORAGE_UPLOAD_FAILED` |
 | DELETE | `/admin/uploads`       | JSON `{ publicId, kind: "image" \| "audio" }`; `publicId` must match the selected kind                 | `null` (200)                                        | 400 `INVALID_PUBLIC_ID`, 404 `STORAGE_FILE_NOT_FOUND`, 502 `STORAGE_DELETE_FAILED` |
 
-Delete accepts only IDs generated for the specified kind: local image IDs `images/<uuid>.<jpg|jpeg|png|webp>`, local audio IDs `audio/<uuid>.<mp3|m4a|aac|wav|ogg>`, Cloudinary image IDs `ktutor/images/<uuid>`, and Cloudinary audio IDs `ktutor/audio/<uuid>`. IDs longer than 200 characters, traversal segments, backslashes, leading slashes, drive-letter paths, URL-encoded sequences, null bytes, and IDs with a mismatched kind or prefix return `400 INVALID_PUBLIC_ID` before the storage driver is called. A valid ID for a missing file still returns `404 STORAGE_FILE_NOT_FOUND`.
+Delete accepts only IDs generated for the specified kind: local image IDs `images/<uuid>.<jpg|jpeg|png|webp>`, local audio IDs `audio/<uuid>.<mp3|m4a|aac|wav|ogg>`. IDs longer than 200 characters, traversal segments, backslashes, leading slashes, drive-letter paths, URL-encoded sequences, null bytes, and IDs with a mismatched kind or prefix return `400 INVALID_PUBLIC_ID` before the storage driver is called. A valid ID for a missing file still returns `404 STORAGE_FILE_NOT_FOUND`.
+
+Legacy external IDs with the `ktutor/images/<uuid>` and `ktutor/audio/<uuid>` formats remain valid on existing exam records. Delete requests for those IDs are accepted as no-ops because only local storage is configured.
 
 Both uploads validate the declared MIME type, filename extension and file signature. Local URLs are served under `/uploads` with byte-range support. The upload operation itself does not store metadata in the database; the TOPIK admin editor persists the returned URL and public ID when the exam is saved. The learner API exposes media URLs and question ranges but never exposes public IDs.
 

@@ -11,7 +11,7 @@ backend/src/
 │   │              levels/topics: CRUD; vocabularies/grammars: CRUD + Excel imports
 │   ├── admin/     Admin statistics controller and service
 │   ├── topik/     Learner exam list/detail/submit; admin CRUD with audio, images, categories, listening ranges
-│   └── storage/   Local and Cloudinary drivers; admin image/audio uploads and deletion
+│   └── storage/   Local file driver; admin image/audio uploads and deletion
 ├── core/transform.interceptor.ts
 └── decorator/     customize.ts (@ResponseMessage), roles.decorator.ts (@Roles)
 ```

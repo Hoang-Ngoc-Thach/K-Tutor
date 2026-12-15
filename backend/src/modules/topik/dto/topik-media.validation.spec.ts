@@ -37,16 +37,10 @@ async function getValidationMessages(exam: Record<string, unknown>) {
 
 describe('TOPIK media DTO validation', () => {
   const originalNodeEnv = process.env.NODE_ENV;
-  const originalStorageDriver = process.env.STORAGE_DRIVER;
 
   afterEach(() => {
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = originalNodeEnv;
-    if (originalStorageDriver === undefined) {
-      delete process.env.STORAGE_DRIVER;
-    } else {
-      process.env.STORAGE_DRIVER = originalStorageDriver;
-    }
   });
 
   it('rejects an audio end time that is not greater than its start time', async () => {
@@ -185,16 +179,16 @@ describe('TOPIK media DTO validation', () => {
     expect(await getValidationMessages(exam).then((messages) => messages.length)).toBeGreaterThan(0);
   });
 
-  it('accepts HTTPS URLs with storage IDs that match their media kind', async () => {
+  it('accepts HTTPS local media URLs with local storage IDs', async () => {
     const exam = {
       ...validExam,
-      audioUrl: 'https://res.cloudinary.com/demo/video/upload/audio.mp3',
-      audioPublicId: 'ktutor/audio/550e8400-e29b-41d4-a716-446655440000',
+      audioUrl: 'https://cdn.example.com/uploads/audio/file.mp3',
+      audioPublicId: AUDIO_ID,
       questions: [
         {
           ...validExam.questions[0],
-          imageUrl: 'https://res.cloudinary.com/demo/image/upload/image.png',
-          imagePublicId: 'ktutor/images/550e8400-e29b-41d4-a716-446655440000',
+          imageUrl: 'https://cdn.example.com/uploads/images/file.png',
+          imagePublicId: IMAGE_ID,
           audioStartSec: 1.2,
           audioEndSec: 3.4,
         },
@@ -206,7 +200,6 @@ describe('TOPIK media DTO validation', () => {
 
   it('rejects insecure URLs and public IDs invalid for the media kind', async () => {
     process.env.NODE_ENV = 'production';
-    process.env.STORAGE_DRIVER = 'cloudinary';
     const exam = {
       ...validExam,
       audioUrl: 'http://example.com/audio.mp3',
@@ -225,9 +218,8 @@ describe('TOPIK media DTO validation', () => {
     expect(messages).toContain('The storage public ID is invalid');
   });
 
-  it('accepts HTTP media URLs only for the local driver in development', async () => {
+  it('accepts HTTP media URLs only in development', async () => {
     process.env.NODE_ENV = 'development';
-    process.env.STORAGE_DRIVER = 'local';
     const exam = {
       ...validExam,
       audioUrl: 'http://localhost:3000/uploads/audio/file.mp3',

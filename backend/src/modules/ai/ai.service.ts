@@ -204,15 +204,6 @@ export class AiService {
         mimeType = this.imageMimeType(imagePath);
         if (!mimeType) return undefined;
         imageBuffer = await readFile(imagePath);
-      } else if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'res.cloudinary.com') {
-        const response = await fetch(parsedUrl, { signal: AbortSignal.timeout(10000) });
-        if (!response.ok) return undefined;
-        mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return undefined;
-        const contentLength = Number(response.headers.get('content-length'));
-        if (Number.isFinite(contentLength) && contentLength > 10_000_000) return undefined;
-        imageBuffer = Buffer.from(await response.arrayBuffer());
-        if (imageBuffer.byteLength > 10_000_000) return undefined;
       } else {
         return undefined;
       }
@@ -277,8 +268,8 @@ export class AiService {
     const question53 = dto.questionNumber === 53;
     const shortAnswer = dto.questionNumber === 51 || dto.questionNumber === 52;
     const maxScore = shortAnswer ? 20 : question53 ? 30 : 50;
-    const rubric = shortAnswer ? `Question ${dto.questionNumber} contains two fill-in blanks (ㄱ) and (ㄴ), worth 10 points each (20 total). Candidate answer has one response per line. Evaluate fit and grammatical naturalness separately.` : question53 ? 'Question 53 (30 points): content 7, task fulfillment 7, language use 16.' : 'Question 54 (50 points): content 12, task fulfillment 12, language use 26.';
-    const prompt = `Grade this TOPIK II Writing question ${dto.questionNumber}. Prompt: ${dto.promptText}\nCandidate answer: ${dto.answerText}\n${dto.gradingCriteria ? `Admin grading criteria: ${dto.gradingCriteria}\n` : ''}${dto.modelEssay ? `Admin reference essay (use as content/style reference, do not require exact wording): ${dto.modelEssay}\n` : ''}Use the official style rubric. ${rubric} Return JSON only: {"score":number,"criteria":[{"name":string,"score":number,"maxScore":number,"commentVi":string}],"corrections":[{"original":string,"corrected":string,"explanationVi":string}],"modelEssay":string,"overallFeedbackVi":string}. Vietnamese comments, Korean correction and essay. Keep total score between 0 and ${maxScore}.`;
+    const rubric = shortAnswer ? `Question ${dto.questionNumber} contains two fill-in blanks (ㄱ) and (ㄴ), worth 10 points each (20 total). Candidate answer has one response per line. Evaluate fit and grammatical naturalness separately.` : question53 ? 'Question 53 (30 points): content 7, task fulfillment 7, language use 16. This is a chart/table description task: treat facts and figures supplied in the prompt or attached chart/table image as the authoritative source data. Do not expect the candidate to invent or research additional data, causes, opinions, or a conclusion. Award content and task credit for accurately selecting and describing the main figures, trends, and comparisons from the prompt or image, including clear paraphrases. Give partial credit when the main direction is right but a detail is incomplete. Deduct for incorrect or misleading figures, omitted major trends, or unsupported claims. Minor grammar, spacing, or spelling mistakes should reduce only the relevant language-use points in proportion to their impact; do not penalize the same minor mistake in multiple criteria.' : 'Question 54 (50 points): content 12, task fulfillment 12, language use 26.';
+    const prompt = `Grade this TOPIK II Writing question ${dto.questionNumber}. Prompt: ${dto.promptText}\nCandidate answer: ${dto.answerText}\n${dto.gradingCriteria ? `Admin grading criteria: ${dto.gradingCriteria}\n` : ''}${dto.modelEssay ? `Admin reference essay (use as content/style reference, do not require exact wording): ${dto.modelEssay}\n` : ''}Use the official style rubric faithfully and proportionately. Give partial credit for relevant, understandable work; do not demand wording identical to a model answer or deduct disproportionately for one minor error. ${rubric} Return JSON only: {"score":number,"criteria":[{"name":string,"score":number,"maxScore":number,"commentVi":string}],"corrections":[{"original":string,"corrected":string,"explanationVi":string}],"modelEssay":string,"overallFeedbackVi":string}. Vietnamese comments, Korean correction and essay. Keep total score between 0 and ${maxScore}.`;
     const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [{ text: prompt }];
     if (image) parts.push({ inlineData: image });
     const generated = await this.geminiService.generateJsonWithParts(parts);

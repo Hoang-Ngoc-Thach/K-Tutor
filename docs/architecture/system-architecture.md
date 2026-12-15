@@ -9,7 +9,7 @@ flowchart LR
   User["Learner / Admin (Browser)"] -->|"HTTP / React SPA"| FE["Frontend (React 19 + Vite + Tailwind v4)"]
   FE -->|"REST /api/v1 + JWT"| BE["Backend (NestJS 10 + TypeORM)"]
   BE -->|"SQL (TypeORM)"| DB[("MySQL: k_tutor")]
-  BE -->|"Local /uploads or Cloudinary"| Storage["Media Storage (Audio / Images)"]
+  BE -->|"Local /uploads"| Storage["Media Storage (Audio / Images)"]
   BE -->|"REST / Generative AI (v1)"| Gemini["Google Gemini API"]
   BE -.->|"Planned custom models (v2)"| AI["ai-service/ (Python OCR / TTS)"]
   User -->|"Web Speech API (ko-KR)"| TTS["Browser speechSynthesis"]
@@ -43,7 +43,7 @@ erDiagram
 
 ## 4. Media Storage & Orphan Cleanup
 
-- Controlled by `STORAGE_DRIVER` (`local` in development, `cloudinary` in production).
+- Uses the local storage driver and `PUBLIC_BASE_URL`.
 - **Local driver**: stores validated files under `backend/uploads/` and serves `/uploads/*` with HTTP byte-range support for TOPIK listening audio scrubbing.
 - **Validation**: verifies declared MIME type, file extension, magic bytes/file signature, and max size (5 MB for images, 90 MB for audio).
 - **Orphan cleanup**: when an admin replaces or deletes TOPIK exam audio or question images and saves, the backend removes the replaced/removed `publicId` from storage.
@@ -53,5 +53,5 @@ erDiagram
 - **v1 (Production-ready path)**:
   - Pronunciation uses the browser Web Speech API (`ko-KR`) via `useSpeak`.
   - Translation/dictionary lookup, TOPIK PDF/image OCR extraction, and Writing 53/54 grading are routed through the NestJS backend to the **Google Gemini API** (never exposing API keys to the frontend).
-- **v2 (`ai-service/` — custom model training in progress)**:
+- **v2 (`ai-service/` â€” custom model training in progress)**:
   - Dedicated Python service under `ai-service/ocr/` and `ai-service/tts/` for self-hosted, fine-tuned Korean OCR and TTS models once model training completes.

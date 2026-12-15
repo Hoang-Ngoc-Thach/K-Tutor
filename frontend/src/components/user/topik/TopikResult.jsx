@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { RotateCcw, Volume2 } from "lucide-react";
 import { explainTopikQuestionRequest, getAiErrorMessage } from "../../../api/ai";
+import { getTopikErrorMessage, gradeTopikWritingAnswerRequest } from "../../../api/topikExams";
 import { OPTION_MARKS, formatDuration, sectionLabel } from "./topikUtils";
 
 const SKILLS = [
@@ -33,16 +34,31 @@ export default function TopikResult({ exam, answers, writingAnswers = {}, result
   const [explanationOpen, setExplanationOpen] = useState({});
   const [explanationErrors, setExplanationErrors] = useState({});
   const [explanationLoadingId, setExplanationLoadingId] = useState(null);
+  const [writingGrades, setWritingGrades] = useState(() => Object.fromEntries(exam.questions.filter((question) => question.writingEvaluation).map((question) => [question.id, question.writingEvaluation])));
+  const [writingGradeLoadingId, setWritingGradeLoadingId] = useState(null);
+  const [writingGradeErrors, setWritingGradeErrors] = useState({});
   const [playingId, setPlayingId] = useState(null);
   const questions = Array.isArray(exam.questions) ? exam.questions : EMPTY_QUESTIONS;
   const groups = useMemo(() => SKILLS.map((skill) => ({ ...skill, questions: questions.filter((question) => question.section === skill.id) })), [questions]);
   const selected = questions.find((question) => question.id === selectedId) ?? questions[0];
   const selectedGroupIndex = selected ? questions.filter((question) => question.section === selected.section).findIndex((question) => question.id === selected.id) : 0;
   const number = selected ? questionNumber(selected, selectedGroupIndex) : 0;
-  const writingEvaluations = questions.map((question) => question.writingEvaluation).filter((evaluation) => evaluation && evaluation.maxScore > 0);
-  const displayScore = result.total === 0 && writingEvaluations.length
-    ? Math.round(writingEvaluations.reduce((sum, evaluation) => sum + (evaluation.score / evaluation.maxScore) * 100, 0) / writingEvaluations.length)
-    : result.score;
+  const selectedWritingGrade = selected ? writingGrades[selected.id] ?? selected.writingEvaluation : null;
+  const writingMaxScore = questions.filter((question) => question.section === "writing").reduce((sum, question) => {
+    const evaluation = writingGrades[question.id] ?? question.writingEvaluation;
+    const number = Number(question.writingType ?? question.sourceNumber);
+    return sum + (evaluation?.maxScore || (number === 51 || number === 52 ? 20 : number === 53 ? 30 : number === 54 ? 50 : 0));
+  }, 0);
+  const writingScore = questions.reduce((sum, question) => sum + (question.section === "writing" ? (writingGrades[question.id] ?? question.writingEvaluation)?.score ?? 0 : 0), 0);
+  const writingPercent = writingMaxScore ? (writingScore / writingMaxScore) * 100 : null;
+  const submittedWriting = questions.filter((question) => question.section === "writing" && (writingAnswers[question.id] ?? question.writingAnswer ?? "").trim());
+  const allWritingGraded = submittedWriting.every((question) => writingGrades[question.id] || question.writingEvaluation);
+  const hasWriting = questions.some((question) => question.section === "writing");
+  const displayScore = hasWriting && submittedWriting.length > 0 && !allWritingGraded
+    ? result.total > 0 ? result.score : null
+    : hasWriting && allWritingGraded && writingPercent !== null
+      ? result.total > 0 ? Math.round((result.score + writingPercent) / 2) : Math.round(writingPercent)
+      : result.score;
   const isWriting = selected?.section === "writing";
   const status = selected ? (isWriting ? (writingAnswers[selected.id]?.trim() ? "answered" : "unanswered") : answers[selected.id] === undefined ? "unanswered" : answers[selected.id] === selected.answerIndex ? "correct" : "wrong") : "unanswered";
   const correctCount = questions.filter((question) => question.section !== "writing" && answers[question.id] === question.answerIndex).length;
@@ -89,7 +105,7 @@ export default function TopikResult({ exam, answers, writingAnswers = {}, result
         script: question.script ?? "",
         options: question.options ?? [],
         studentAnswer: question.section === "writing" ? writingAnswers[question.id] ?? "" : undefined,
-        referenceAnswer: question.section === "writing" ? question.writingEvaluation?.modelEssay || question.modelEssay || "" : undefined,
+        referenceAnswer: question.section === "writing" ? writingGrades[question.id]?.modelEssay || question.writingEvaluation?.modelEssay || question.modelEssay || "" : undefined,
         correctAnswerIndex: question.section === "writing" ? undefined : question.answerIndex,
         selectedAnswerIndex: answers[question.id],
         imageUrl: question.imageUrl ?? undefined,
@@ -102,6 +118,21 @@ export default function TopikResult({ exam, answers, writingAnswers = {}, result
       setExplanationErrors((current) => ({ ...current, [question.id]: getAiErrorMessage(error) }));
     } finally {
       if (mountedRef.current && explanationRequestIdRef.current === requestId) setExplanationLoadingId(null);
+    }
+  }
+
+  async function requestWritingGrade(question) {
+    const answerText = writingAnswers[question.id] ?? question.writingAnswer ?? "";
+    if (!answerText.trim() || writingGradeLoadingId === question.id) return;
+    setWritingGradeLoadingId(question.id);
+    setWritingGradeErrors((current) => ({ ...current, [question.id]: "" }));
+    try {
+      const evaluation = await gradeTopikWritingAnswerRequest(exam.id, question.id, answerText);
+      setWritingGrades((current) => ({ ...current, [question.id]: evaluation }));
+    } catch (error) {
+      setWritingGradeErrors((current) => ({ ...current, [question.id]: getTopikErrorMessage(error) }));
+    } finally {
+      setWritingGradeLoadingId(null);
     }
   }
 
@@ -135,7 +166,8 @@ export default function TopikResult({ exam, answers, writingAnswers = {}, result
     {exam.audioUrl && <audio ref={audioRef} src={exam.audioUrl} preload="metadata" onEnded={() => setPlayingId(null)} className="hidden" />}
     <section className="rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm sm:p-8">
       <p className="text-sm font-semibold text-emerald-700">{exam.title}</p>
-      <p className="mt-3 text-5xl font-bold text-gray-900">{displayScore}<span className="text-xl font-semibold text-gray-400">/100</span></p>
+      <p className="mt-3 text-5xl font-bold text-gray-900">{displayScore ?? "—"}<span className="text-xl font-semibold text-gray-400">/100</span></p>
+      {questions.some((question) => question.section === "writing") && <p className="mt-2 text-xs text-gray-500">{submittedWriting.length > 0 && !allWritingGraded ? "Điểm hiện tại chỉ gồm trắc nghiệm. Bạn có thể yêu cầu AI chấm từng câu viết bên dưới." : "Bài viết được chấm riêng khi bạn yêu cầu AI chấm từng câu."}</p>}
       <p className="mt-2 text-sm text-gray-500">Số câu đúng {correctCount} · Sai {wrongCount} · Bỏ qua {unansweredCount} · Thời gian {formatDuration(elapsedSec)}</p>
       <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
         <button type="button" onClick={onRetry} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white"><RotateCcw className="h-4 w-4" />Làm lại đề này</button>
@@ -184,9 +216,14 @@ export default function TopikResult({ exam, answers, writingAnswers = {}, result
             <p className="text-xs font-bold text-blue-800">Bài làm của bạn</p>
             <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-gray-800">{formatWritingAnswer(writingAnswers[selected.id], selected.writingType)}</p>
           </div>
-          {(selected.writingEvaluation?.modelEssay || selected.modelEssay) && <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+          {(writingAnswers[selected.id] ?? selected.writingAnswer ?? "").trim() && <div className="space-y-2">
+            <button type="button" disabled={writingGradeLoadingId === selected.id} onClick={() => requestWritingGrade(selected)} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60">{writingGradeLoadingId === selected.id ? "AI đang chấm bài..." : selectedWritingGrade ? "Chấm lại bài viết bằng AI" : "AI chấm và nhận xét bài viết"}</button>
+            {writingGradeErrors[selected.id] && <p role="alert" className="text-sm text-red-700">{writingGradeErrors[selected.id]}</p>}
+            {selectedWritingGrade && <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3"><p className="font-bold text-emerald-800">Điểm AI: {selectedWritingGrade.score}/{selectedWritingGrade.maxScore}</p><p className="mt-1 whitespace-pre-wrap text-sm text-gray-800">{selectedWritingGrade.overallFeedbackVi}</p>{selectedWritingGrade.criteria?.map((criterion) => <p key={criterion.name} className="mt-2 text-sm text-gray-700">{criterion.name}: {criterion.score}/{criterion.maxScore} · {criterion.commentVi}</p>)}</div>}
+          </div>}
+          {((writingGrades[selected.id] ?? selected.writingEvaluation)?.modelEssay || selected.modelEssay) && <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
             <p className="text-xs font-bold text-emerald-800">Đáp án tham khảo</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-gray-800">{selected.writingEvaluation?.modelEssay || selected.modelEssay}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-gray-800">{(writingGrades[selected.id] ?? selected.writingEvaluation)?.modelEssay || selected.modelEssay}</p>
           </div>}
         </div>}
         {selected.section === "listening" && selected.script && <div className="rounded-xl bg-gray-50 p-3">

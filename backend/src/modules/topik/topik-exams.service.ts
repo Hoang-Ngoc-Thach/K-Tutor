@@ -231,7 +231,8 @@ export class TopikExamsService {
       (item) => item.id === questionId && item.section === TopikSection.WRITING,
     );
     if (!question) throw new NotFoundException('TOPIK_WRITING_QUESTION_NOT_FOUND');
-    if (![51, 52, 53, 54].includes(question.writingType)) {
+    const writingType = question.writingType ?? question.sourceNumber;
+    if (![51, 52, 53, 54].includes(writingType)) {
       throw new BadRequestException('TOPIK_WRITING_FIELDS_REQUIRED');
     }
 
@@ -244,8 +245,8 @@ export class TopikExamsService {
       ? await this.loadWritingImage(question.imageUrl)
       : undefined;
     const result = await this.aiService.gradeWriting({
-      questionNumber: question.writingType as 51 | 52 | 53 | 54,
-      promptText: [question.text, question.writingInfo].filter((value) => value?.trim()).join('\n\n') || `TOPIK II Writing Question ${question.writingType}`,
+      questionNumber: writingType as 51 | 52 | 53 | 54,
+      promptText: [question.text, question.writingInfo].filter((value) => value?.trim()).join('\n\n') || `TOPIK II Writing Question ${writingType}`,
       answerText: answer,
       modelEssay: question.modelEssay ?? undefined,
       gradingCriteria: question.gradingCriteria ?? undefined,
@@ -271,15 +272,6 @@ export class TopikExamsService {
         mimeType = this.imageMimeType(imagePath);
         if (!mimeType) return undefined;
         imageBuffer = await readFile(imagePath);
-      } else if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'res.cloudinary.com') {
-        const response = await fetch(parsedUrl, { signal: AbortSignal.timeout(10000) });
-        if (!response.ok) return undefined;
-        mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return undefined;
-        const contentLength = Number(response.headers.get('content-length'));
-        if (Number.isFinite(contentLength) && contentLength > 10_000_000) return undefined;
-        imageBuffer = Buffer.from(await response.arrayBuffer());
-        if (imageBuffer.byteLength > 10_000_000) return undefined;
       } else {
         return undefined;
       }

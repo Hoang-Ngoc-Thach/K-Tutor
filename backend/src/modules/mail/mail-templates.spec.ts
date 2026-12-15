@@ -30,31 +30,26 @@ describe('mail templates', () => {
       unsubscribeUrl: 'http://localhost:5173/unsubscribe?token=t',
     };
 
-    it('sends learners with enough words to the streak review', () => {
+    it('sends returning learners to topics', () => {
       const mail = reminderEmail({
         ...base,
-        learnedCount: 12,
         hasStudiedBefore: true,
       });
       expect(mail.subject).toContain('5 ngày');
-      expect(mail.text).toContain('http://localhost:5173/streak');
-      expect(mail.text).toContain('12 từ');
+      expect(mail.text).toContain('http://localhost:5173/topics');
     });
 
-    it('sends learners with few words to pick a topic', () => {
+    it('sends learners to topics', () => {
       const mail = reminderEmail({
         ...base,
-        learnedCount: 2,
         hasStudiedBefore: true,
       });
       expect(mail.text).toContain('http://localhost:5173/topics');
-      expect(mail.text).not.toContain('/streak');
     });
 
     it('welcomes learners who never studied instead of counting days', () => {
       const mail = reminderEmail({
         ...base,
-        learnedCount: 0,
         hasStudiedBefore: false,
       });
       expect(mail.subject).not.toContain('ngày chưa học');
@@ -63,7 +58,6 @@ describe('mail templates', () => {
     it('always includes the unsubscribe link', () => {
       const mail = reminderEmail({
         ...base,
-        learnedCount: 0,
         hasStudiedBefore: false,
       });
       expect(mail.text).toContain('unsubscribe?token=t');
@@ -74,7 +68,6 @@ describe('mail templates', () => {
       const mail = reminderEmail({
         ...base,
         name: '<script>x</script>',
-        learnedCount: 0,
         hasStudiedBefore: false,
       });
       expect(mail.html).not.toContain('<script>');

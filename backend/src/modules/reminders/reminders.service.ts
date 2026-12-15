@@ -7,7 +7,6 @@ import { reminderEmail } from '../mail/mail-templates';
 import { MailService } from '../mail/mail.service';
 import { LearnedVocabulary } from '../study/entities/learned-vocabulary.entity';
 import { StudyDay } from '../study/entities/study-day.entity';
-import { STUDY_TIMEZONE } from '../study/streak';
 import { User, UserRole } from '../users/entities/user.entity';
 import { DAY_MS, decideReminder, ReminderConfig } from './reminder-rules';
 import {
@@ -17,6 +16,7 @@ import {
 
 // Learners are loaded in pages so memory stays small for many users.
 const BATCH_SIZE = 200;
+const REMINDER_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
 export interface ReminderRunResult {
   checked: number;
@@ -28,7 +28,6 @@ export interface ReminderRunResult {
 interface Activity {
   lastLearnedAt: Date | null;
   lastStudyDay: Date | null;
-  learnedCount: number;
 }
 
 @Injectable()
@@ -65,7 +64,7 @@ export class RemindersService {
 
   // Every evening at 19:00 Vietnam time. Runs in this process, so run only
   // one instance of the backend (or move this to a separate worker).
-  @Cron('0 19 * * *', { name: 'study-reminders', timeZone: STUDY_TIMEZONE })
+  @Cron('0 19 * * *', { name: 'study-reminders', timeZone: REMINDER_TIMEZONE })
   async handleDailyCron(): Promise<void> {
     if (this.config.get<string>('REMINDERS_ENABLED') === 'false') return;
 
@@ -153,8 +152,7 @@ export class RemindersService {
         const mail = reminderEmail({
           name: this.displayName(user.email),
           daysInactive: decision.daysInactive,
-          learnedCount: found?.learnedCount ?? 0,
-          hasStudiedBefore: Boolean(found?.lastStudyDay || found?.learnedCount),
+          hasStudiedBefore: Boolean(found?.lastStudyDay || found?.lastLearnedAt),
           appUrl: frontendUrl,
           unsubscribeUrl,
         });
@@ -203,7 +201,7 @@ export class RemindersService {
     return local ? local.charAt(0).toUpperCase() + local.slice(1) : 'bạn';
   }
 
-  // Latest study / learning activity and learned-word count per learner.
+  // Latest historical review or learned-word activity per learner.
   private async loadActivity(
     userIds: string[],
   ): Promise<Map<string, Activity>> {
@@ -211,7 +209,7 @@ export class RemindersService {
     const entryFor = (userId: string): Activity => {
       let entry = activity.get(userId);
       if (!entry) {
-        entry = { lastLearnedAt: null, lastStudyDay: null, learnedCount: 0 };
+        entry = { lastLearnedAt: null, lastStudyDay: null };
         activity.set(userId, entry);
       }
       return entry;
@@ -238,14 +236,12 @@ export class RemindersService {
         'MAX(GREATEST(learned.learnedAt, COALESCE(learned.lastReviewedAt, learned.learnedAt)))',
         'lastAt',
       )
-      .addSelect('COUNT(*)', 'count')
       .where('learned.userId IN (:...userIds)', { userIds })
       .groupBy('learned.userId')
-      .getRawMany<{ userId: string; lastAt: Date | string; count: string }>();
+      .getRawMany<{ userId: string; lastAt: Date | string }>();
     for (const row of learned) {
       const entry = entryFor(row.userId);
       entry.lastLearnedAt = new Date(row.lastAt);
-      entry.learnedCount = Number(row.count);
     }
 
     return activity;
