@@ -10,6 +10,12 @@ export class GeminiService {
   async generateJsonWithParts(
     parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>,
   ): Promise<Record<string, unknown>> {
+    return this.generateJsonWithContents([{ role: 'user', parts }]);
+  }
+
+  async generateJsonWithContents(
+    contents: Array<{ role: 'user' | 'model'; parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> }>,
+  ): Promise<Record<string, unknown>> {
     const apiKey = process.env.GEMINI_API_KEY;
     const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     if (!apiKey) throw new ServiceUnavailableException('AI_NOT_CONFIGURED');
@@ -24,7 +30,7 @@ export class GeminiService {
             'x-goog-api-key': apiKey,
           },
           body: JSON.stringify({
-            contents: [{ parts }],
+            contents,
             generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 },
           }),
         },

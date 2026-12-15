@@ -1,4 +1,4 @@
-import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { readFile } from 'fs/promises';
 import { extname, resolve, sep } from 'path';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -8,6 +8,8 @@ import { GeminiService } from './gemini.service';
 import { OcrTopikQuestionDto } from './dto/ocr-topik-question.dto';
 import { GradeWritingDto, OcrWritingDto } from './dto/writing-ai.dto';
 import { ExplainTopikQuestionDto } from './dto/explain-topik-question.dto';
+import { VisionIdentifyDto } from './dto/vision-identify.dto';
+import { VisionChatDto } from './dto/vision-chat.dto';
 
 @Injectable()
 export class AiService {
@@ -59,6 +61,54 @@ export class AiService {
       if (!raced) throw error;
       return this.toResponse(text, raced, true);
     }
+  }
+
+  async identifyVision(dto: VisionIdentifyDto) {
+    const mimeType = this.normalizeImageMimeType(dto.mimeType);
+    const generated = await this.geminiService.generateJsonWithParts([
+      { text: 'Identify the main visible object in the cropped image for a Vietnamese learner of Korean. Return JSON with string fields wordKo (most accurate Korean noun), pronunciation (Hangul reading or useful romanization), meaningVi (short natural Vietnamese meaning), partOfSpeech, exampleKo (one short natural Korean sentence), exampleVi, descriptionVi (brief description of visible image), and suggestedQuestions (array of 3 or 4 short Vietnamese questions). If uncertain, choose the most likely common object and do not invent details.' },
+      { inlineData: { mimeType, data: dto.imageBase64 } },
+    ]);
+    try {
+      const result = {
+        wordKo: this.stringField(generated.wordKo, true),
+        pronunciation: this.stringField(generated.pronunciation),
+        meaningVi: this.stringField(generated.meaningVi, true),
+        partOfSpeech: this.stringField(generated.partOfSpeech),
+        exampleKo: this.stringField(generated.exampleKo, true),
+        exampleVi: this.stringField(generated.exampleVi, true),
+        descriptionVi: this.stringField(generated.descriptionVi, true),
+        suggestedQuestions: Array.isArray(generated.suggestedQuestions) ? generated.suggestedQuestions.filter((item): item is string => typeof item === 'string' && !!item.trim()).slice(0, 4) : [],
+      };
+      if (!result.wordKo || !result.meaningVi || !result.exampleKo || !result.exampleVi || !result.descriptionVi || result.suggestedQuestions.length < 3) throw new Error();
+      return result;
+    } catch {
+      throw new BadGatewayException('AI_SERVICE_FAILED');
+    }
+  }
+
+  async chatVision(dto: VisionChatDto) {
+    const mimeType = this.normalizeImageMimeType(dto.mimeType);
+    const imageContext = 'Use the attached cropped image as context and answer only the learner’s current question directly in concise, natural Vietnamese. Keep the reply to 1–3 short sentences unless the learner explicitly asks for a detailed explanation. Do not add an unsolicited grammar lesson, long examples, or lists of other objects. If a requested detail is not clearly visible in the image, say plainly that it is not clear; never guess or invent. Set relatedWords to an empty array for ordinary questions. Include relatedWords only when the current question explicitly asks about a Korean word, translation, or what the pictured object is called in Korean; then include at most 3 directly relevant words. Return JSON with exactly the contract fields: reply (string) and relatedWords (array of objects with wordKo, pronunciation as a string or null, and meaningVi). Keep the image as context for the conversation.';
+    const firstUserTurn = dto.history[0]?.role === 'user' ? dto.history[0].text : '';
+    const contents = [
+      { role: 'user' as const, parts: [{ text: `${imageContext}${firstUserTurn ? `\nLearner: ${firstUserTurn}` : ''}` }, { inlineData: { mimeType, data: dto.imageBase64 } }] },
+      ...dto.history.slice(firstUserTurn ? 1 : 0).map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] })),
+      { role: 'user' as const, parts: [{ text: dto.message }] },
+    ];
+    const generated = await this.geminiService.generateJsonWithContents(contents);
+    if (typeof generated.reply !== 'string' || !generated.reply.trim() || !Array.isArray(generated.relatedWords)) throw new BadGatewayException('AI_SERVICE_FAILED');
+    const relatedWords = generated.relatedWords.slice(0, 3).map((item: any) => {
+      if (!item || typeof item.wordKo !== 'string' || !item.wordKo.trim() || typeof item.meaningVi !== 'string' || !item.meaningVi.trim() || (item.pronunciation !== null && typeof item.pronunciation !== 'string')) throw new BadGatewayException('AI_SERVICE_FAILED');
+      return { wordKo: item.wordKo.trim(), pronunciation: item.pronunciation?.trim() || null, meaningVi: item.meaningVi.trim() };
+    });
+    return { reply: generated.reply.trim(), relatedWords };
+  }
+
+  private normalizeImageMimeType(mimeType: string) {
+    const normalized = mimeType.toLowerCase() === 'image/jpg' ? 'image/jpeg' : mimeType.toLowerCase();
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(normalized)) throw new BadRequestException('UNSUPPORTED_FILE_TYPE');
+    return normalized;
   }
 
   async ocrTopikQuestion(dto: OcrTopikQuestionDto) {
@@ -243,22 +293,29 @@ export class AiService {
   }
 
   async ocrWriting(dto: OcrWritingDto, file: Express.Multer.File) {
-    const serviceUrl = process.env.AI_SERVICE_URL || 'http://localhost:8001';
+    const serviceUrl = (process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001').replace(/\/$/, '');
+    const mimeType = file.mimetype?.toLowerCase() === 'image/jpg' ? 'image/jpeg' : file.mimetype || 'image/jpeg';
     const form = new FormData();
-    form.append('image', new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);
+    form.append('image', new Blob([new Uint8Array(file.buffer)], { type: mimeType }), file.originalname || 'writing.jpg');
     form.append('corners', JSON.stringify(dto.corners));
     form.append('rows', String(dto.rows));
     form.append('cols', String(dto.cols ?? 25));
     form.append('rotationDeg', String(dto.rotationDeg));
     form.append('tiltDeg', String(dto.tiltDeg));
+    let response: Response;
     try {
-      const response = await fetch(`${serviceUrl}/ocr/wongoji`, { method: 'POST', body: form, signal: AbortSignal.timeout(120000) });
-      if (!response.ok) throw new Error('OCR request failed');
-      const result = await response.json();
-      return { rows: result.rows, confidences: result.confidences, flags: result.flags, alignWarning: result.alignWarning, elapsedMs: result.elapsedMs };
+      response = await fetch(`${serviceUrl}/ocr/wongoji`, { method: 'POST', body: form, signal: AbortSignal.timeout(120000) });
     } catch {
       throw new ServiceUnavailableException('AI_OCR_UNAVAILABLE');
     }
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      if (response.status === 503 && result?.detail === 'OCR_MODEL_UNAVAILABLE') {
+        throw new ServiceUnavailableException('OCR_MODEL_UNAVAILABLE');
+      }
+      throw new ServiceUnavailableException('AI_OCR_UNAVAILABLE');
+    }
+    return { rows: result.rows, confidences: result.confidences, flags: result.flags, alignWarning: result.alignWarning, elapsedMs: result.elapsedMs };
   }
 
   private toFiniteNumber(value: unknown): number {

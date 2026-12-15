@@ -5,6 +5,7 @@ import sys
 
 sys.modules["torch"] = None
 
+import importlib.util
 import time
 from pathlib import Path
 
@@ -21,10 +22,21 @@ try:
 except Exception:
     pass
 
-MODEL_DIR = Path(os.getenv("MODEL_DIR", "")) if os.getenv("MODEL_DIR") else None
-PADDLEOCR_DIR = (
-    Path(os.getenv("PADDLEOCR_DIR", "")) if os.getenv("PADDLEOCR_DIR") else None
-)
+
+def _resolve_nested_dir(env_value: str, expected_child: str) -> Path | None:
+    if not env_value:
+        return None
+    base = Path(env_value)
+    if (base / expected_child).exists():
+        return base
+    nested = base / base.name
+    if (nested / expected_child).exists():
+        return nested
+    return base
+
+
+MODEL_DIR = _resolve_nested_dir(os.getenv("MODEL_DIR", ""), "model_v2_config.yml")
+PADDLEOCR_DIR = _resolve_nested_dir(os.getenv("PADDLEOCR_DIR", ""), "ppocr")
 
 INK_THRESHOLD = 0.07
 LOW_CONF_THRESHOLD = 0.70
@@ -32,6 +44,21 @@ LOW_CONF_THRESHOLD = 0.70
 model_loaded = False
 _ocr_model = None
 _characters = None
+
+
+def _load_ctc_characters(paddleocr_dir: Path, cfg: dict) -> list[str]:
+    try:
+        from ppocr.postprocess import build_post_process
+
+        post = build_post_process(cfg["PostProcess"], cfg["Global"])
+        return post.character
+    except ModuleNotFoundError:
+        rec_path = paddleocr_dir / "ppocr" / "postprocess" / "rec_postprocess.py"
+        spec = importlib.util.spec_from_file_location("rec_postprocess_direct", str(rec_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        post = mod.CTCLabelDecode(**cfg["PostProcess"], **cfg["Global"])
+        return post.character
 
 
 def _init_model():
@@ -51,14 +78,12 @@ def _init_model():
             sys.path.insert(0, str(PADDLEOCR_DIR))
         import paddle
         from ppocr.modeling.architectures import build_model
-        from ppocr.postprocess import build_post_process
 
         with open(cfg_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         cfg["Global"]["use_gpu"] = False
         cfg["Global"]["character_dict_path"] = str(dict_path)
-        post = build_post_process(cfg["PostProcess"], cfg["Global"])
-        chars = post.character
+        chars = _load_ctc_characters(PADDLEOCR_DIR, cfg)
         char_num = len(chars)
         cfg["Architecture"]["Head"]["out_channels_list"] = {
             "CTCLabelDecode": char_num,
@@ -72,7 +97,8 @@ def _init_model():
         _ocr_model = model
         _characters = chars
         model_loaded = True
-    except Exception:
+    except Exception as error:
+        print(f"[OCR] Failed to initialize model: {error}", file=sys.stderr)
         model_loaded = False
         _ocr_model = None
         _characters = None

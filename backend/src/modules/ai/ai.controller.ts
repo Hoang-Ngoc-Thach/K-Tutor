@@ -11,6 +11,8 @@ import { OcrTopikQuestionDto } from './dto/ocr-topik-question.dto';
 import { ParseTopikTextDto } from './dto/parse-topik-text.dto';
 import { GradeWritingDto, OcrWritingDto } from './dto/writing-ai.dto';
 import { ExplainTopikQuestionDto } from './dto/explain-topik-question.dto';
+import { VisionIdentifyDto } from './dto/vision-identify.dto';
+import { VisionChatDto } from './dto/vision-chat.dto';
 
 @Controller('ai')
 @UseGuards(JwtAuthGuard)
@@ -60,12 +62,26 @@ export class AiController {
     return this.aiService.gradeWriting(dto);
   }
 
+  @Post('vision/identify')
+  @ResponseMessage('Identify object successfully')
+  identifyVision(@Body() dto: VisionIdentifyDto) {
+    return this.aiService.identifyVision(dto);
+  }
+
+  @Post('vision/chat')
+  @ResponseMessage('Answer about image successfully')
+  chatVision(@Body() dto: VisionChatDto) {
+    return this.aiService.chatVision(dto);
+  }
+
   @Post('topik/ocr-writing')
   @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
   @ResponseMessage('Recognize handwritten TOPIK writing successfully')
   ocrWriting(@UploadedFile() file: Express.Multer.File, @Body() dto: OcrWritingDto) {
     if (!file) throw new BadRequestException('FILE_REQUIRED');
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) throw new BadRequestException('UNSUPPORTED_FILE_TYPE');
+    if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.mimetype?.toLowerCase())) {
+      throw new BadRequestException('UNSUPPORTED_FILE_TYPE');
+    }
     return this.aiService.ocrWriting(dto, file);
   }
 }

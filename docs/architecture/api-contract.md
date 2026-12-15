@@ -25,8 +25,8 @@ Single source of truth for the frontend, backend and AI service. Derived from `3
 | Method | Path             | Body                  | Success `data`                                     | Errors                                               |
 | ------ | ---------------- | --------------------- | -------------------------------------------------- | ---------------------------------------------------- |
 | POST   | `/auth/register` | `{ email, password }` | `{ id, email, emailSent }` (201), no login token   | 400 invalid email / short password, 409 email exists |
-| POST   | `/auth/login`    | `{ email, password }` | `{ accessToken, user: { id, email, role, goal } }` | 401 invalid credentials, 403 `ACCOUNT_LOCKED` or `EMAIL_NOT_VERIFIED` |
-| GET    | `/auth/me`       | —                     | `{ id, email, role, goal }`                        | 401                                                  |
+| POST   | `/auth/login`    | `{ email, password }` | `{ accessToken, user: { id, email, role, goal } }` | 401 invalid credentials, 403 `ACCOUNT_LOCKED` or `EMAIL_NOT_VERIFIED`; records `lastLoginAt` on success |
+| GET    | `/auth/me`       | —                     | `{ id, email, role, goal }`                        | 401; refreshes `lastLoginAt` at most once per hour   |
 | PATCH  | `/users/me/goal` | `{ goal }`            | `{ goal }`                                         | 400                                                  |
 
 `goal` is `null` until the user picks one. `goal === null` after login means: show goal selection first. Progress under a previous goal is kept when the goal changes.
@@ -240,7 +240,7 @@ Contradicts the PRD non-goal "open chatbot": needs a PRD revision first.
 
 | Method | Path                    | Body / query                                                                                                                                                     | Success `data`                                                                                                                                                                                                                                                        |
 | ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/admin/users`          | `?current=&pageSize=&search=&goal=&locked=`; `search` matches email; lists learners only, newest first                                                           | `{ items: [{ id, email, role, goal, locked, createdAt }], meta, summary: { total, active, locked } }`; `summary` counts all learners and ignores the filters                                                                                                          |
+| GET    | `/admin/users`          | `?current=&pageSize=&search=&goal=&locked=&minInactiveDays=&exactInactiveDays=&neverLoggedIn=`; inactivity filters use Vietnam calendar dates; `search` matches email; lists learners only, newest first | `{ items: [{ id, email, role, goal, locked, createdAt, lastLoginAt, daysSinceLogin }], meta, summary: { total, active, locked } }`; `summary` counts all learners and ignores the filters |
 | PATCH  | `/admin/users/:id/lock` | `{ locked: boolean }`                                                                                                                                            | `{ id, locked }`; 404 `USER_NOT_FOUND`, 403 `CANNOT_LOCK_ADMIN`                                                                                                                                                                                                       |
 | GET    | `/admin/stats`          | —                                                                                                                                                                | `{ totalUsers, byGoal: { conversation, topik }, totalTopics, topicsByLevel: [{ levelId, name, count }], totalVocabularies, totalGrammars, vocabulariesWithExamples }`; `totalUsers` counts learners only                                                              |
 | GET    | `/admin/contents`       | `?current=&pageSize=&search=&type=&topicId=`; `type`: `vocabulary` \| `grammar`; `search` matches korean, pronunciation and meaning (grammar: title and content) | `{ items: [{ id, type, korean, pronunciation, meaning, topicId, topicName, createdAt }], meta, summary: { all, vocabulary, grammar } }`; for grammar, `korean` is the title and `meaning` is the content; `summary` follows `search` and `topicId` but ignores `type` |
@@ -290,3 +290,14 @@ Implementation status: Implemented and verified via backend unit tests and Playw
 | POST | `/ai/topik/grade-writing` | `{ questionNumber: 51 \| 52 \| 53 \| 54, promptText, answerText }` (non-empty strings, up to 3000 characters) | `{ score, maxScore, criteria: [{ name, score, maxScore, commentVi }], corrections: [{ original, corrected, explanationVi }], modelEssay, overallFeedbackVi }`; questions 51/52 grade the two blanks for 20 points total | 400 validation; 401; 502 `AI_SERVICE_FAILED`; 503 `AI_NOT_CONFIGURED` |
 
 Writing OCR is served by the separate FastAPI service at `AI_SERVICE_URL` (default `http://localhost:8001`). The grading endpoint uses the configured Gemini model. Both endpoints require a logged-in user.
+
+## 13. Notifications
+
+| Method | Path | Body | Success `data` | Access / errors |
+| --- | --- | --- | --- | --- |
+| POST | `/admin/notifications` | `{ title, body, userId? }` or `{ title, body, userIds: [uuid, ...] }`; title 1–120 chars, body 1–500 chars; omit both recipient properties to send to all learners | `{ sentCount }` | Admin; 400 validation; 404 `LEARNER_NOT_FOUND` for a missing single recipient |
+| GET | `/admin/notifications` | — | Latest 300 sent notification records with `user.email`, title, body, `isRead`, `reaction`, and `createdAt` | Admin |
+| GET | `/notifications` | — | `{ items: latest 30 notifications, unreadCount }` for the authenticated user | Authenticated |
+| PATCH | `/notifications/:id/read` | `{ reaction? }`, where reaction is `❤️`, `🔥`, or `👍` | Updated notification | Authenticated; 404 `NOTIFICATION_NOT_FOUND` if it does not belong to the current user |
+
+Mobile polls the learner endpoint while active and schedules local device notifications. This works over the local network while the backend is reachable; it does not use a remote push service.
