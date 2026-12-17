@@ -33,7 +33,7 @@ describe('CreateNotificationDto', () => {
     await expect(validate(dto)).resolves.toHaveLength(0);
   });
 
-  it.each([[], ['sms'], ['email', 'email']])('rejects invalid notification channels', async (channels) => {
+  it.each([{ channels: [] }, { channels: ['sms'] }, { channels: ['email', 'email'] }])('rejects invalid notification channels', async ({ channels }) => {
     const dto = plainToInstance(CreateNotificationDto, { title: 'Tiêu đề', body: 'Nội dung', channels });
     await expect(validate(dto)).resolves.not.toHaveLength(0);
   });

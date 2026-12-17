@@ -30,7 +30,6 @@ erDiagram
   vocabularies ||--o{ examples : has
   grammars ||--o{ examples : has
   users ||--o{ learned_vocabularies : tracks
-  users ||--o{ study_days : records
 ```
 
 ## 3. Authentication & RBAC Flow
