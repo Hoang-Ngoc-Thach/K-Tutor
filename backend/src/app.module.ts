@@ -12,7 +12,6 @@ import { TopikModule } from './modules/topik/topik.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { PersonalFlashcardsModule } from './modules/personal-flashcards/personal-flashcards.module';
 import { AiModule } from './modules/ai/ai.module';
-import { RemindersModule } from './modules/reminders/reminders.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 @Module({
   imports: [
@@ -40,7 +39,6 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     StudyModule,
     PersonalFlashcardsModule,
     AiModule,
-    RemindersModule,
     NotificationsModule,
   ],
   controllers: [AppController],

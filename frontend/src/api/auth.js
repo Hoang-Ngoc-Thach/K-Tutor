@@ -34,15 +34,6 @@ export function resendVerificationRequest(email) {
   });
 }
 
-// Opened from the link in a study reminder email.
-export function unsubscribeRequest(token) {
-  return apiFetch("/reminders/unsubscribe", {
-    method: "POST",
-    body: { token },
-    auth: false,
-  });
-}
-
 export function getMeRequest() {
   return apiFetch("/auth/me");
 }
@@ -69,9 +60,6 @@ export function getAuthErrorMessage(error) {
   }
   if (error.status === 400 && error.message.includes("INVALID_OR_EXPIRED_TOKEN")) {
     return "Liên kết xác nhận không hợp lệ hoặc đã hết hạn.";
-  }
-  if (error.status === 400 && error.message.includes("INVALID_UNSUBSCRIBE_TOKEN")) {
-    return "Liên kết hủy nhận email không hợp lệ.";
   }
   if (error.status === 400) {
     return "Thông tin không hợp lệ. Vui lòng kiểm tra lại.";

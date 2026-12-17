@@ -71,45 +71,10 @@ export function verificationEmail(input: {
   };
 }
 
-export interface ReminderContext {
-  name: string;
-  daysInactive: number;
-  hasStudiedBefore: boolean;
-  appUrl: string; // frontend origin, no trailing slash
-  unsubscribeUrl: string;
-}
-
-export function reminderEmail(context: ReminderContext): MailContent {
-  const buttonUrl = `${context.appUrl}/topics`;
-  const buttonLabel = 'Tiếp tục học';
-
-  const subject = context.hasStudiedBefore
-    ? `${context.name} ơi, bạn đã ${context.daysInactive} ngày chưa học tiếng Hàn`
-    : 'Bắt đầu học tiếng Hàn cùng K-Tutor nhé';
-
-  const lead = context.hasStudiedBefore
-    ? `Đã ${context.daysInactive} ngày bạn chưa quay lại K-Tutor. Học đều mỗi ngày giúp bạn nhớ từ lâu hơn.`
-    : 'Bạn đã có tài khoản K-Tutor nhưng chưa bắt đầu học. Chỉ cần vài phút mỗi ngày là đủ.';
-  const suggestion = 'Hãy tiếp tục với chủ đề tiếng Hàn bạn đang học hoặc chọn một nội dung mới.';
-
+export function adminNotificationEmail(input: { title: string; body: string }): MailContent {
   return {
-    subject,
-    text: [
-      `Chào ${context.name},`,
-      '',
-      lead,
-      suggestion,
-      '',
-      `${buttonLabel}: ${buttonUrl}`,
-      '',
-      `Không muốn nhận email nhắc học nữa? Hủy tại: ${context.unsubscribeUrl}`,
-    ].join('\n'),
-    html: layout({
-      heading: `Chào ${context.name},`,
-      paragraphs: [lead, suggestion],
-      buttonLabel,
-      buttonUrl,
-      footer: `Không muốn nhận email nhắc học nữa? <a href="${escapeHtml(context.unsubscribeUrl)}" style="color:#6b7280;">Hủy nhận email nhắc học</a>.`,
-    }),
+    subject: `K-Tutor: ${input.title}`,
+    text: `${input.title}\n\n${input.body}`,
+    html: `<!doctype html><html lang="vi"><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;"><div style="max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:32px;"><p style="margin:0 0 20px;font-size:18px;font-weight:bold;color:#047857;">K-Tutor</p><h1 style="margin:0 0 16px;font-size:20px;color:#111827;">${escapeHtml(input.title)}</h1><p style="margin:0;font-size:15px;line-height:1.6;color:#374151;white-space:pre-wrap;">${escapeHtml(input.body)}</p></div></body></html>`,
   };
 }

@@ -190,6 +190,7 @@ export default function AdminUsers() {
   const [notificationModalOpen, setNotificationModalOpen] = useState(false);
   const [notificationTitle, setNotificationTitle] = useState("");
   const [notificationBody, setNotificationBody] = useState("");
+  const [notificationChannels, setNotificationChannels] = useState(["in_app"]);
   const [sendingNotification, setSendingNotification] = useState(false);
   const [notificationError, setNotificationError] = useState("");
   const [notificationSuccess, setNotificationSuccess] = useState("");
@@ -284,6 +285,7 @@ export default function AdminUsers() {
     setNotificationUserIds(userIds);
     setNotificationTitle("");
     setNotificationBody("");
+    setNotificationChannels(["in_app"]);
     setNotificationError("");
     setNotificationSuccess("");
     setNotificationModalOpen(true);
@@ -299,11 +301,12 @@ export default function AdminUsers() {
       const result = await createAdminNotificationRequest({
         title: notificationTitle.trim(),
         body: notificationBody.trim(),
+        channels: notificationChannels,
         ...(notificationRecipient ? { userId: notificationRecipient.id } : {}),
         ...(!notificationRecipient && notificationUserIds?.length === 1 ? { userId: notificationUserIds[0] } : {}),
         ...(!notificationRecipient && notificationUserIds?.length > 1 ? { userIds: notificationUserIds } : {}),
       });
-      setNotificationSuccess(`Đã gửi thông báo cho ${result.sentCount} học viên.`);
+      setNotificationSuccess(`Đã lưu hộp thư cho ${result.sentInApp} học viên; gửi email thành công ${result.sentEmail}, lỗi ${result.failedEmail}.`);
       setNotificationReloadKey((key) => key + 1);
       if (notificationUserIds?.length) setSelectedUserIds(new Set());
       setNotificationTitle("");
@@ -650,11 +653,20 @@ export default function AdminUsers() {
             <label className="mb-1 block text-xs font-bold text-gray-700" htmlFor="notification-body">Nội dung</label>
             <textarea id="notification-body" value={notificationBody} onChange={(event) => setNotificationBody(event.target.value)} maxLength={500} required rows={4} className="w-full resize-y rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" placeholder="Nhập nội dung thông báo" />
             <div className="mt-1 text-right text-[10px] text-gray-400">{notificationBody.length}/500</div>
+            <fieldset className="mt-4 space-y-2">
+              <legend className="mb-2 text-xs font-bold text-gray-700">Kênh gửi</legend>
+              {[{ value: "in_app", label: "Hộp thư trong ứng dụng" }, { value: "email", label: "Gửi Email" }].map((channel) => (
+                <label key={channel.value} className="flex items-center gap-2 text-xs text-gray-700">
+                  <input type="checkbox" checked={notificationChannels.includes(channel.value)} onChange={(event) => setNotificationChannels((current) => event.target.checked ? [...current, channel.value] : current.filter((value) => value !== channel.value))} />
+                  {channel.label}
+                </label>
+              ))}
+            </fieldset>
             {notificationError && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{notificationError}</p>}
             {notificationSuccess && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{notificationSuccess}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setNotificationModalOpen(false)} className="rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-bold text-gray-600 hover:bg-gray-50">Đóng</button>
-              <button type="submit" disabled={sendingNotification || !notificationTitle.trim() || !notificationBody.trim()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><Send className="h-3.5 w-3.5" />{sendingNotification ? 'Đang gửi...' : 'Gửi thông báo'}</button>
+              <button type="submit" disabled={sendingNotification || !notificationTitle.trim() || !notificationBody.trim() || notificationChannels.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><Send className="h-3.5 w-3.5" />{sendingNotification ? 'Đang gửi...' : 'Gửi thông báo'}</button>
             </div>
           </form>
         </div>

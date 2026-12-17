@@ -5,9 +5,10 @@ import { AdminNotificationsController } from './admin-notifications.controller';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { UserNotification } from './entities/user-notification.entity';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([UserNotification, User])],
+  imports: [TypeOrmModule.forFeature([UserNotification, User]), MailModule],
   controllers: [AdminNotificationsController, NotificationsController],
   providers: [NotificationsService],
 })

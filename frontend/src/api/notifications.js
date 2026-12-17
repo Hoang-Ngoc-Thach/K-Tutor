@@ -1,9 +1,10 @@
 import { ApiError, apiFetch } from './client';
 
-export function createAdminNotificationRequest({ title, body, userId, userIds } = {}) {
+export function createAdminNotificationRequest({ title, body, userId, userIds, channels = ['in_app'] } = {}) {
   const payload = { title, body };
   if (Array.isArray(userIds) && userIds.length) payload.userIds = userIds;
   else if (userId) payload.userId = userId;
+  payload.channels = channels;
   return apiFetch('/admin/notifications', { method: 'POST', body: payload });
 }
 

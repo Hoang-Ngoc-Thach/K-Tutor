@@ -27,4 +27,14 @@ describe('CreateNotificationDto', () => {
   ])('rejects invalid user id lists', async ({ userIds }) => {
     await expect(validate(plainToInstance(CreateNotificationDto, { title: 'Tiêu đề', body: 'Nội dung', userIds }))).resolves.not.toHaveLength(0);
   });
+
+  it('accepts supported notification channels', async () => {
+    const dto = plainToInstance(CreateNotificationDto, { title: 'Tiêu đề', body: 'Nội dung', channels: ['in_app', 'email'] });
+    await expect(validate(dto)).resolves.toHaveLength(0);
+  });
+
+  it.each([[], ['sms'], ['email', 'email']])('rejects invalid notification channels', async (channels) => {
+    const dto = plainToInstance(CreateNotificationDto, { title: 'Tiêu đề', body: 'Nội dung', channels });
+    await expect(validate(dto)).resolves.not.toHaveLength(0);
+  });
 });

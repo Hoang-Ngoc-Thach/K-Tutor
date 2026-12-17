@@ -1,4 +1,4 @@
-import { escapeHtml, reminderEmail, verificationEmail } from './mail-templates';
+import { adminNotificationEmail, escapeHtml, verificationEmail } from './mail-templates';
 
 describe('mail templates', () => {
   it('escapes HTML special characters', () => {
@@ -22,56 +22,14 @@ describe('mail templates', () => {
     });
   });
 
-  describe('reminderEmail', () => {
-    const base = {
-      name: 'Hoc',
-      daysInactive: 5,
-      appUrl: 'http://localhost:5173',
-      unsubscribeUrl: 'http://localhost:5173/unsubscribe?token=t',
-    };
-
-    it('sends returning learners to topics', () => {
-      const mail = reminderEmail({
-        ...base,
-        hasStudiedBefore: true,
-      });
-      expect(mail.subject).toContain('5 ngày');
-      expect(mail.text).toContain('http://localhost:5173/topics');
-    });
-
-    it('sends learners to topics', () => {
-      const mail = reminderEmail({
-        ...base,
-        hasStudiedBefore: true,
-      });
-      expect(mail.text).toContain('http://localhost:5173/topics');
-    });
-
-    it('welcomes learners who never studied instead of counting days', () => {
-      const mail = reminderEmail({
-        ...base,
-        hasStudiedBefore: false,
-      });
-      expect(mail.subject).not.toContain('ngày chưa học');
-    });
-
-    it('always includes the unsubscribe link', () => {
-      const mail = reminderEmail({
-        ...base,
-        hasStudiedBefore: false,
-      });
-      expect(mail.text).toContain('unsubscribe?token=t');
-      expect(mail.html).toContain('unsubscribe?token=t');
-    });
-
-    it('escapes the learner name in the HTML version', () => {
-      const mail = reminderEmail({
-        ...base,
-        name: '<script>x</script>',
-        hasStudiedBefore: false,
-      });
+  describe('adminNotificationEmail', () => {
+    it('renders notification content and escapes HTML', () => {
+      const mail = adminNotificationEmail({ title: '<script>x</script>', body: 'Học <b>ngay</b>' });
+      expect(mail.subject).toContain('<script>x</script>');
+      expect(mail.text).toContain('Học <b>ngay</b>');
       expect(mail.html).not.toContain('<script>');
       expect(mail.html).toContain('&lt;script&gt;');
+      expect(mail.html).toContain('Học &lt;b&gt;ngay&lt;/b&gt;');
     });
   });
 });
