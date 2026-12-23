@@ -153,7 +153,7 @@ Requires an authenticated user. Korean text is cached by exact trimmed source te
 
 | Method | Path | Body | Success `data` | Errors |
 | ------ | ---- | ---- | -------------- | ------ |
-| POST | `/ai/translate` | `{ text }` (trimmed, 1–200 characters) | `{ text, meaningVi, partOfSpeech, pronunciation, exampleKo, exampleVi, cached }` | 400 validation, 401, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
+| POST | `/ai/translate` | `{ text }` (trimmed selected Korean word, 1–200 characters) | `{ text, meaningVi, partOfSpeech, pronunciation, cached }` | 400 validation, 401, 502 `AI_SERVICE_FAILED`, 503 `AI_NOT_CONFIGURED` |
 
 Gemini credentials are configured through `GEMINI_API_KEY`; `GEMINI_MODEL` defaults to `gemini-2.5-flash`. The frontend can save a returned translation as a personal flashcard using the personal flashcard endpoints above.
 

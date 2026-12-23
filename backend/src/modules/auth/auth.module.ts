@@ -9,6 +9,7 @@ import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { EmailVerificationService } from './email-verification.service';
+import { FaceAuthService } from './face-auth.service';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
 import { JwtStrategy } from './strategy/jwt.strategy';
 
@@ -29,7 +30,7 @@ import { JwtStrategy } from './strategy/jwt.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, EmailVerificationService, JwtStrategy],
+  providers: [AuthService, EmailVerificationService, FaceAuthService, JwtStrategy],
   exports: [AuthService],
 })
 export class AuthModule {}

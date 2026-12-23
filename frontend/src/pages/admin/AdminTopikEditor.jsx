@@ -385,7 +385,7 @@ export default function AdminTopikEditor() {
     }));
     markChanged();
   }
-
+  //gắn ảnh vừa cắt từ PDF và upload vào câu hỏi hiện tại
   function applyScannedImage(targetQuestionId, uploaded) {
     if (!targetQuestionId) return;
     updateQuestionById(targetQuestionId, {
@@ -947,9 +947,10 @@ export default function AdminTopikEditor() {
         <div className={scannerOpen ? "grid grid-cols-1 items-start gap-6 lg:grid-cols-2" : ""}>
         {scannerOpen && (
           <TopikPdfScannerPane
-            currentQuestion={currentQuestion}
-            defaultSection={activeSection}
+            currentQuestion={currentQuestion} // câu hỏi đang thao tác
+            defaultSection={activeSection} // đang ở phần thi nào
             strictSection
+            //Nhận object câu hỏi AI vừa quét được từ PDF và áp dụng vào câu hỏi hiện tại
             onApplySingleQuestion={applyScannedQuestion}
             onApplyQuestionImage={applyScannedImage}
             onApplyQuestionField={applyScannedQuestionField}

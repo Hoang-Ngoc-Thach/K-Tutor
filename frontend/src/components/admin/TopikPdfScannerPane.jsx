@@ -51,19 +51,21 @@ export default function TopikPdfScannerPane({
       pdfRef.current?.destroy();
     };
   }, []);
-
+  //vẽ nội dung từng trang PDF lên Canvas bằng thư viện PDF.js.
   async function renderPage(pdf, number, scale = zoom, loadSession = pdfLoadSessionRef.current) {
     const renderId = ++renderRef.current;
     renderingTaskRef.current?.cancel();
     setRendering(true);
     try {
       const page = await pdf.getPage(number);
+      //lấy viewport để set kích thước
       const viewport = page.getViewport({ scale });
       if (!mountedRef.current || pdfLoadSessionRef.current !== loadSession || renderRef.current !== renderId) return;
       const canvas = canvasRef.current;
       const context = canvas.getContext("2d");
       canvas.width = viewport.width;
       canvas.height = viewport.height;
+      //vẽ trang PDF lên canvas
       renderingTaskRef.current = page.render({ canvasContext: context, viewport });
       await renderingTaskRef.current.promise;
       if (mountedRef.current && pdfLoadSessionRef.current === loadSession && renderRef.current === renderId) setSelection(null);
@@ -74,6 +76,7 @@ export default function TopikPdfScannerPane({
     }
   }
 
+  //đọc tệp PDF và hiển thị trang đầu tiên trên canvas
   async function loadPdf(file) {
     setError("");
     setMessage("");
@@ -81,8 +84,10 @@ export default function TopikPdfScannerPane({
     setRendering(true);
     const loadId = ++pdfLoadSessionRef.current;
     try {
+      //chuyển dữ liệu thành mảng byte để PDF.js có thể đọc được
       const data = new Uint8Array(await file.arrayBuffer());
       if (!mountedRef.current || pdfLoadSessionRef.current !== loadId) return;
+      //Tải PDF bằng PDF.js
       const pdf = await pdfjsLib.getDocument({ data }).promise;
       if (!mountedRef.current || pdfLoadSessionRef.current !== loadId) {
         await pdf.destroy();
@@ -92,6 +97,7 @@ export default function TopikPdfScannerPane({
       pdfRef.current = pdf;
       setPageNumber(1);
       setPageCount(pdf.numPages);
+      //vẽ pdf lên canvas
       await renderPage(pdf, 1, zoom, loadId);
     } catch {
       if (mountedRef.current && pdfLoadSessionRef.current === loadId) {
@@ -121,7 +127,8 @@ export default function TopikPdfScannerPane({
     if (!canvasRef.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = pointerPosition(event);
-    setDragStart(point);
+    setDragStart(point); //lưu vị trí kéo
+    //tạo vùng chọn bắt đầu
     setSelection({ left: point.x, top: point.y, width: 0, height: 0 });
   }
 
@@ -129,7 +136,9 @@ export default function TopikPdfScannerPane({
     if (!dragStart) return;
     const point = pointerPosition(event);
     setSelection({
+      //Lấy tọa độ nhỏ hơn làm cạnh trái.
       left: Math.min(dragStart.x, point.x), top: Math.min(dragStart.y, point.y),
+      //Lấy độ dài tuyệt đối làm chiều rộng và chiều cao.
       width: Math.abs(point.x - dragStart.x), height: Math.abs(point.y - dragStart.y),
     });
   }
@@ -294,6 +303,7 @@ export default function TopikPdfScannerPane({
       </div>
       <div className="relative min-h-[420px] max-h-[82vh] overflow-auto rounded-xl border bg-gray-100">
         <div className="relative inline-block min-w-full">
+         
           <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} className="block h-auto max-w-full touch-none cursor-crosshair" />
           {selection && <div className="pointer-events-none absolute border-2 border-emerald-500 bg-emerald-300/20" style={regionStyle} />}
         </div>

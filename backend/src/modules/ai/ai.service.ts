@@ -25,7 +25,7 @@ export class AiService {
     if (cached) return this.toResponse(text, cached, true);
 
     const generated = await this.geminiService.generateJson(
-      `Translate this Korean text into concise Vietnamese. Return only a JSON object with string fields: meaningVi, partOfSpeech (one of Danh từ, Động từ, Tính từ, Cụm từ, or an appropriate label), pronunciation (Hangul or romanized pronunciation hint when helpful, otherwise empty string), exampleKo (one short natural Korean example), and exampleVi (Vietnamese translation of that example). Korean text: ${JSON.stringify(text)}`,
+      `Translate only this selected Korean word into concise Vietnamese. Do not translate or explain a surrounding sentence. Return only a JSON object with string fields: meaningVi, partOfSpeech (one of Danh từ, Động từ, Tính từ, Cụm từ, or an appropriate label), and pronunciation (Hangul or romanized pronunciation hint when helpful, otherwise empty string). Selected Korean word: ${JSON.stringify(text)}`,
     );
     let record: Partial<TranslationCache>;
     try {
@@ -34,8 +34,8 @@ export class AiService {
         meaningVi: this.stringField(generated.meaningVi, true),
         partOfSpeech: this.stringField(generated.partOfSpeech),
         pronunciation: this.stringField(generated.pronunciation),
-        exampleKo: this.stringField(generated.exampleKo),
-        exampleVi: this.stringField(generated.exampleVi),
+        exampleKo: null,
+        exampleVi: null,
       };
     } catch {
       throw new BadGatewayException('AI_SERVICE_FAILED');
@@ -44,9 +44,7 @@ export class AiService {
     if (
       record.meaningVi.length > 500 ||
       (record.partOfSpeech && record.partOfSpeech.length > 80) ||
-      (record.pronunciation && record.pronunciation.length > 150) ||
-      (record.exampleKo && record.exampleKo.length > 500) ||
-      (record.exampleVi && record.exampleVi.length > 500)
+      (record.pronunciation && record.pronunciation.length > 150)
     ) {
       throw new BadGatewayException('AI_SERVICE_FAILED');
     }
@@ -111,45 +109,151 @@ export class AiService {
     return normalized;
   }
 
-  async ocrTopikQuestion(dto: OcrTopikQuestionDto) {
-    const generated = await this.geminiService.generateJsonWithParts([
-      { text: `Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image. Return JSON {"questions":[{"questionNumber":1,"section":"reading|listening|writing","writingType":51,"writingInfo":null,"text":"instruction or shared header","passage":"specific question sentence or reading passage","options":["A","B","C","D"],"category":null,"script":null}]}. Map text ONLY to a shared instruction/header line applying to one or more questions (for example "※ [49~50] 다음을 듣고 물음에 답하십시오. (각 2점)" or "※ [1~2] ..."). Map passage to the specific question sentence or reading passage. Map options to the four answer choices in displayed order. Never put answer choices into text or passage. Preserve Korean text and the original printed question number when visible; use null when no number is visible. For a full page, return all questions in reading order. If section cannot be determined, use ${dto.defaultSection ?? 'reading'}. ${dto.strictSection ? `Every question MUST use section "${dto.defaultSection}".` : ''} For writing questions, include writingType 51, 52, 53, or 54 and writingInfo when visible. Passage/category/script/writingInfo must be strings or null. Options must contain four strings when present.` },
-      { inlineData: { mimeType: dto.mimeType, data: dto.imageBase64 } },
-    ]);
-    try {
-      if (!Array.isArray(generated.questions)) throw new Error();
-      const questions = generated.questions.map((question: any) => {
-        if (!question || typeof question !== 'object') throw new Error();
-        const options = Array.isArray(question.options) ? question.options : [];
-        const normalized = options.slice(0, 4).map((option) => typeof option === 'string' ? option.trim() : '');
-        while (normalized.length < 4) normalized.push('');
-        const text = typeof question.text === 'string' ? question.text.trim() : '';
-        const passage = this.nullableString(question.passage);
-        const writingInfo = this.nullableString(question.writingInfo);
-        if (!text && !passage && normalized.every((option) => !option)) throw new Error();
-        const section = dto.strictSection && dto.defaultSection
-          ? dto.defaultSection
-          : ['reading', 'listening', 'writing'].includes(question.section)
-            ? question.section
-            : dto.defaultSection ?? 'reading';
-        return {
-          questionNumber: this.toPositiveInteger(question.questionNumber),
-          section,
-          writingType: section === 'writing' && [51, 52, 53, 54].includes(Number(question.writingType)) ? Number(question.writingType) : null,
-          writingInfo,
-          text,
-          passage,
-          options: normalized,
-          category: this.nullableString(question.category),
-          script: this.nullableString(question.script),
-        };
-      });
-      if (questions.length === 0) throw new Error();
-      return { questions };
-    } catch {
-      throw new BadGatewayException('AI_SERVICE_FAILED');
+  
+async ocrTopikQuestion(dto: OcrTopikQuestionDto) {
+  // BƯỚC 1: Gửi ảnh và yêu cầu cho Gemini nhận diện nội dung
+  const generated = await this.geminiService.generateJsonWithParts([
+    {
+      text: `
+        Read the TOPIK ${dto.mode === 'page' ? 'exam page' : 'question'} in the attached image.
+
+        Return JSON:
+        {
+          "questions": [
+            {
+              "questionNumber": 1,
+              "section": "reading|listening|writing",
+              "writingType": 51,
+              "writingInfo": null,
+              "text": "instruction or shared header",
+              "passage": "specific question sentence or reading passage",
+              "options": ["A", "B", "C", "D"],
+              "category": null,
+              "script": null
+            }
+          ]
+        }.
+
+        Map text ONLY to a shared instruction/header line applying to one or more questions
+        (for example "※ [49~50] 다음을 듣고 물음에 답하십시오. (각 2점)" or "※ [1~2] ...").
+
+        Map passage to the specific question sentence or reading passage.
+        Map options to the four answer choices in displayed order.
+        Never put answer choices into text or passage.
+
+        Preserve Korean text and the original printed question number when visible;
+        use null when no number is visible.
+
+        For a full page, return all questions in reading order.
+
+        If section cannot be determined, use ${dto.defaultSection ?? 'reading'}.
+
+        ${dto.strictSection
+          ? `Every question MUST use section "${dto.defaultSection}".`
+          : ''
+        }
+
+        For writing questions, include writingType 51, 52, 53, or 54
+        and writingInfo when visible.
+
+        Passage/category/script/writingInfo must be strings or null.
+        Options must contain four strings when present.
+      `
+    },
+    {
+      inlineData: {
+        mimeType: dto.mimeType,
+        data: dto.imageBase64
+      }
     }
+  ]);
+
+  // BƯỚC 2: Kiểm tra và chuẩn hóa dữ liệu Gemini trả về
+  try {
+    if (!Array.isArray(generated.questions)) {
+      throw new Error();
+    }
+
+    const questions = generated.questions.map((question: any) => {
+      // Kiểm tra từng câu hỏi
+      if (!question || typeof question !== 'object') {
+        throw new Error();
+      }
+
+      // Chuẩn hóa 4 đáp án
+      const options = Array.isArray(question.options)
+        ? question.options
+        : [];
+
+      const normalized = options
+        .slice(0, 4)
+        .map((option) =>
+          typeof option === 'string' ? option.trim() : ''
+        );
+
+      while (normalized.length < 4) {
+        normalized.push('');
+      }
+
+      // Chuẩn hóa nội dung câu hỏi
+      const text = typeof question.text === 'string'
+        ? question.text.trim()
+        : '';
+
+      const passage = this.nullableString(question.passage);
+      const writingInfo = this.nullableString(question.writingInfo);
+
+      // Kiểm tra câu hỏi có nội dung hay không
+      if (
+        !text &&
+        !passage &&
+        normalized.every((option) => !option)
+      ) {
+        throw new Error();
+      }
+
+      // Xác định phần thi
+      const section = dto.strictSection && dto.defaultSection
+        ? dto.defaultSection
+        : ['reading', 'listening', 'writing'].includes(question.section)
+          ? question.section
+          : dto.defaultSection ?? 'reading';
+
+      // Trả về câu hỏi sau khi chuẩn hóa
+      return {
+        questionNumber: this.toPositiveInteger(question.questionNumber),
+
+        section,
+
+        writingType:
+          section === 'writing' &&
+          [51, 52, 53, 54].includes(Number(question.writingType))
+            ? Number(question.writingType)
+            : null,
+
+        writingInfo,
+        text,
+        passage,
+        options: normalized,
+
+        category: this.nullableString(question.category),
+        script: this.nullableString(question.script)
+      };
+    });
+
+    // Kiểm tra danh sách câu hỏi
+    if (questions.length === 0) {
+      throw new Error();
+    }
+
+    // Trả dữ liệu về Controller
+    return { questions };
+
+  } catch {
+    throw new BadGatewayException('AI_SERVICE_FAILED');
   }
+}
+
 
   async explainTopikQuestion(dto: ExplainTopikQuestionDto) {
     const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [{
@@ -344,8 +448,6 @@ export class AiService {
       meaningVi: result.meaningVi,
       partOfSpeech: result.partOfSpeech,
       pronunciation: result.pronunciation,
-      exampleKo: result.exampleKo,
-      exampleVi: result.exampleVi,
       cached,
     };
   }

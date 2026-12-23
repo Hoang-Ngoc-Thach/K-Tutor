@@ -56,12 +56,28 @@ export class UsersService {
     return this.usersRepository.update(id, { lastLoginAt });
   }
 
+  updateFaceEmbedding(
+    id: string,
+    faceEmbedding: number[] | null,
+    faceEnrolledAt: Date | null,
+  ) {
+    return this.usersRepository.update(id, { faceEmbedding, faceEnrolledAt });
+  }
+
+  findAllWithFaceEmbedding(): Promise<User[]> {
+    return this.usersRepository
+      .createQueryBuilder('user')
+      .addSelect('user.faceEmbedding')
+      .where('user.faceEmbedding IS NOT NULL')
+      .getMany();
+  }
+
   async touchLastLoginAtIfStale(id: string, now = new Date()) {
     const user = await this.findById(id);
     if (!user) return;
     const stale = !user.lastLoginAt ||
       vietnamDateKey(user.lastLoginAt) !== vietnamDateKey(now) ||
-      now.getTime() - user.lastLoginAt.getTime() >= 60 * 60 * 1000;
+      now.getTime() - user.lastLoginAt.getTime() >= 60 * 60 * 1000; //1h sang milliseconds:
     if (stale) await this.updateLastLoginAt(id, now);
   }
 

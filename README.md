@@ -152,56 +152,113 @@ More information is available in `ai-service/README.md` and [System Architecture
 
 ## Development Setup
 
-Clone the repository:
+### Prerequisites
+
+* **Node.js** `>= 20` and **npm**
+* **MySQL** `8.0+` (running locally or via Docker)
+* **Python** `3.10–3.12` (required for AI Face Recognition & OCR services)
+
+### 1. Clone & Create Database
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Hoang-Ngoc-Thach/K-Tutor.git
 cd K-Tutor
 ```
 
-MySQL must be running before starting the backend. Ensure the database configured in the backend environment exists.
+Create the MySQL database before starting the backend:
 
-### Frontend
+```sql
+CREATE DATABASE k_tutor CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+*(In development, `NODE_ENV=development` enables TypeORM `synchronize: true`, so tables are created automatically on first startup.)*
+
+### 2. Backend (`backend/`, port `3000`)
+
+```bash
+cd backend
+npm install
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
+```
+
+Edit `backend/.env` based on `backend/.env.example`:
+
+| Variable | Example / Default | Description |
+| --- | --- | --- |
+| `NODE_ENV` | `development` | `development` auto-syncs TypeORM schema |
+| `PORT` | `3000` | Backend HTTP port |
+| `DATABASE_HOST` | `localhost` | MySQL host |
+| `DATABASE_PORT` | `3306` | MySQL port |
+| `DATABASE_USER` | `root` | MySQL username |
+| `DATABASE_PASSWORD` | `` | MySQL password |
+| `DATABASE_NAME` | `k_tutor` | MySQL database name |
+| `JWT_SECRET` | `replace-with-a-random-local-secret` | Secret key for JWT signing |
+| `JWT_EXPIRES_IN` | `1d` | Access token TTL |
+| `FRONTEND_URL` | `http://localhost:5173` | Allowed CORS origin for the web app |
+| `GEMINI_API_KEY` | `` | Google Gemini API key (required for AI translate/vision/writing features) |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model name |
+| `AI_SERVICE_URL` | `http://localhost:8001` | Python OCR service URL |
+| `FACE_SERVICE_URL` | `http://localhost:8002` | Python Face Recognition service URL |
+| `FACE_MATCH_THRESHOLD` | `0.45` | Cosine similarity threshold for 1:N face login |
+| `PUBLIC_BASE_URL` | `` | Optional public origin for uploaded files |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `EMAIL_VERIFICATION_TTL_HOURS` | `""` / `587` / `false` | Optional SMTP settings; if `MAIL_HOST` is blank in dev, verification links are logged in the backend terminal |
+
+Start the backend:
+
+```bash
+npm run start:dev
+```
+
+API base URL: `http://localhost:3000/api/v1`.
+
+### 3. AI Services (`ai-service/`)
+
+```bash
+cd ai-service
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
+```
+
+Variables in `ai-service/.env.example`:
+* `MODEL_DIR`, `PADDLEOCR_DIR`: optional custom model paths for OCR.
+* `OCR_PORT=8001`: port for the OCR FastAPI server.
+
+**Face Recognition Service (port `8002`, used for Mobile Face Login):**
+
+```bash
+pip install -r ai-service/face/requirements.txt
+python ai-service/face/main.py
+```
+
+*(On first startup, `ai-service/face/main.py` automatically downloads OpenCV YuNet & SFace ONNX models into `ai-service/face/models/`.)*
+
+**OCR Service (port `8001`, optional for Won-Go-Ji handwriting OCR):**
+
+```bash
+pip install -r ai-service/ocr/requirements.txt
+python ai-service/ocr/main.py
+```
+
+### 4. Web Frontend (`frontend/`, port `5173`)
 
 ```bash
 cd frontend
 npm install
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
+```
+
+`frontend/.env.example` contains:
+
+```env
+VITE_BACKEND_URL=http://localhost:3000/api/v1
+```
+
+Start the Vite dev server:
+
+```bash
 npm run dev
 ```
 
-The Vite development server uses `http://localhost:5173` by default.
-
-### Backend
-
-```powershell
-cd backend
-npm install
-Copy-Item .env.example .env
-```
-
-Configure these variable names in the local `backend/.env` file:
-
-`NODE_ENV`, `PORT`, `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_NAME`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `FRONTEND_URL`, `PUBLIC_BASE_URL`.
-
-Replace the example values with your local settings before starting the backend.
-
-Uploads use the local storage driver under `backend/uploads`. `PUBLIC_BASE_URL` defaults to `http://localhost:<PORT>`; set it when local file URLs must use a public host.
-
-Then start the backend:
-
-```powershell
-npm run start:dev
-```
-
-The backend uses port `3000` by default; the API base URL is `http://localhost:3000/api/v1`.
-
-### AI Service
-
-The installation and execution instructions for each AI component are available in:
-
-```text
-ai-service/README.md
-```
+Open `http://localhost:5173` in your browser.
 
 ## Environment Variables
 

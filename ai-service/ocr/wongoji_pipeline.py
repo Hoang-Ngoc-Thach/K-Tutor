@@ -152,6 +152,7 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
     if image is None:
         raise ValueError("INVALID_IMAGE")
 
+    #Xoay ảnh theo góc người dùng lựa chọn.
     if rotation_deg in (90, 180, 270):
         rotate_map = {
             90: cv2.ROTATE_90_CLOCKWISE,
@@ -160,6 +161,7 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
         }
         image = cv2.rotate(image, rotate_map[rotation_deg])
 
+    #Làm phẳng giấy bằng 4 góc
     if tilt_deg:
         h, w = image.shape[:2]
         matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), -tilt_deg, 1.0)
@@ -183,6 +185,7 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
     my = 10
     padded_flat = cv2.copyMakeBorder(warped, pad, pad, 0, 0, cv2.BORDER_REPLICATE)
 
+    #Nhận diện chữ theo từng dòng
     output_rows, confidences, flags = [], [], []
     for r in range(rows):
         y0 = int(round(float(T_rows[r]))) - my
@@ -192,6 +195,7 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
 
         inp, resized_w = _preprocess_row(strip)
         with paddle.no_grad():
+            #đưa ảnh vào model OCR để nhận diện chữ
             logits = _ocr_model(paddle.to_tensor(inp[None, ...]))
             probs = paddle.nn.functional.softmax(logits, axis=-1).numpy()[0]
 
@@ -218,7 +222,7 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
             c_hit = int(np.clip(np.searchsorted(X_cols, x_orig, side="right") - 1, 0, cols - 1))
             col_tokens[c_hit].append((ch, prob))
 
-        # Nudge colliding tokens into adjacent empty inked cells before picking best
+        # Xác định ô nào có nét mực
         for c in range(cols):
             if len(col_tokens[c]) > 1:
                 sorted_toks = sorted(col_tokens[c], key=lambda item: item[1], reverse=True)
@@ -243,6 +247,7 @@ def process_wongoji_image(image_bytes, corners, rows, cols=25, rotation_deg=0, t
                 )
                 non_space = [tok for i, tok in enumerate(non_space) if i in keep_idx]
             it = iter(non_space)
+            #Phân phối ký tự vào từng ô
             for c in range(cols):
                 if ink_cells[c]:
                     tok = next(it, None)

@@ -56,6 +56,12 @@ export class User {
   @Column({ type: 'int', default: 0 })
   reminderCount: number;
 
+  @Column({ type: 'json', nullable: true, default: null, select: false })
+  faceEmbedding: number[] | null;
+
+  @Column({ type: 'datetime', nullable: true, default: null })
+  faceEnrolledAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

@@ -31,6 +31,11 @@ Thumbs.db
 .env
 .env.local
 
+# Python & downloaded AI models
+__pycache__/
+*.pyc
+ai-service/face/models/
+
 # Playwright
 test-results/
 playwright-report/

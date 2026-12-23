@@ -1,6 +1,8 @@
 import cv2, numpy as np
+#Làm nổi bật nét chữ và đường kẻ
 def _norm(g):
     return np.clip(cv2.GaussianBlur(g, (0, 0), 10) - g, 0, None)
+    #Tìm vị trí các dòng ngang
 def fit_rows(d, R, P_fixed=None):
     """Tim T0, pitch P, box height H. Chi tinh cac vach nam trong anh (hang cuoi co the bi cat)."""
     p = np.median(d, axis=1); p = np.convolve(p, np.ones(3)/3, 'same'); L = len(p)

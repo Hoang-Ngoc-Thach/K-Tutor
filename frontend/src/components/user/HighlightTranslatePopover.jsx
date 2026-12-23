@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getAiErrorMessage, translateTextRequest } from "../../api/ai";
 import {
   createPersonalCardRequest,
@@ -20,9 +20,11 @@ export default function HighlightTranslatePopover() {
   const isLoggedIn = Boolean(user);
   const { speak, available } = useSpeak();
   const rootRef = useRef(null);
+  const popoverRef = useRef(null);
   const requestCounter = useRef(0);
   const currentUserIdRef = useRef(user?.id ?? null);
   const [selection, setSelection] = useState(null);
+  const [popoverPosition, setPopoverPosition] = useState({ left: 8, top: 8 });
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -73,8 +75,9 @@ export default function HighlightTranslatePopover() {
         text: selectedText,
         left: clamp(rect.left, 8, window.innerWidth - 138),
         top: clamp(rect.bottom + 8, 8, window.innerHeight - 48),
-        cardLeft: clamp(rect.left, 8, window.innerWidth - 376),
-        cardTop: clamp(rect.bottom + 12, 8, window.innerHeight - 430),
+        anchorLeft: rect.left,
+        anchorTop: rect.top,
+        anchorBottom: rect.bottom,
         open: false,
       });
     };
@@ -96,6 +99,40 @@ export default function HighlightTranslatePopover() {
       document.removeEventListener("mousedown", onOutside);
     };
   }, [user?.id, isLoggedIn, close, selection?.open]);
+
+  useLayoutEffect(() => {
+    if (!selection?.open || !popoverRef.current) return undefined;
+    let frame = 0;
+    const updatePosition = () => {
+      const card = popoverRef.current?.getBoundingClientRect();
+      if (!card) return;
+      const margin = 8;
+      const gap = 12;
+      const left = clamp(selection.anchorLeft, margin, window.innerWidth - card.width - margin);
+      const spaceBelow = window.innerHeight - selection.anchorBottom - gap - margin;
+      const spaceAbove = selection.anchorTop - gap - margin;
+      const openBelow = spaceBelow >= card.height || spaceBelow >= spaceAbove;
+      const targetTop = openBelow
+        ? selection.anchorBottom + gap
+        : selection.anchorTop - card.height - gap;
+      setPopoverPosition({
+        left,
+        top: clamp(targetTop, margin, window.innerHeight - card.height - margin),
+      });
+    };
+    const schedulePosition = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(updatePosition);
+    };
+    updatePosition();
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", schedulePosition, true);
+    };
+  }, [selection, result, loading, error, deckLoading, deckLoadFailed, decks.length, saveError, saveMessage]);
 
   const loadTranslation = async () => {
     const currentRequest = ++requestCounter.current;
@@ -151,13 +188,10 @@ export default function HighlightTranslatePopover() {
           setDeckId(deck.id);
         }
       }
-      const example = result.exampleKo
-        ? `${result.exampleKo}\n${result.exampleVi ?? ""}`.trim().slice(0, 1000)
-        : null;
       await createPersonalCardRequest(targetDeckId, {
         word: result.text,
         meaning: result.meaningVi,
-        example,
+        example: null,
       });
       if (activeRequest === requestCounter.current) {
         setSaveMessage("Đã lưu vào bộ thẻ!");
@@ -186,7 +220,7 @@ export default function HighlightTranslatePopover() {
           Dịch &amp; Lưu
         </button>
       ) : (
-        <section aria-label="Tra cứu từ tiếng Hàn" style={{ left: selection.cardLeft, top: selection.cardTop }} className="fixed z-[100] max-h-[calc(100vh-1rem)] w-[min(360px,calc(100vw-1rem))] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl">
+        <section ref={popoverRef} aria-label="Tra cứu từ tiếng Hàn" style={popoverPosition} className="fixed z-[100] max-h-[calc(100dvh-1rem)] w-[min(420px,calc(100vw-1rem))] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-4 shadow-2xl sm:p-5">
           <button type="button" onClick={close} aria-label="Đóng" className="absolute right-3 top-3 rounded-lg px-2 py-1 text-gray-500 hover:bg-gray-100">×</button>
           <h2 className="pr-8 text-lg font-bold text-gray-900">Tra cứu tiếng Hàn</h2>
           {loading ? <p className="mt-4 text-sm text-gray-600">Đang dịch...</p> : null}
@@ -200,7 +234,6 @@ export default function HighlightTranslatePopover() {
               {result.partOfSpeech ? <span className="mt-2 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">{result.partOfSpeech}</span> : null}
               <p className="mt-3 text-base text-gray-800">{result.meaningVi}</p>
               {result.pronunciation ? <p className="mt-1 text-sm text-gray-500">Gợi ý phát âm: {result.pronunciation}</p> : null}
-              {result.exampleKo ? <div className="mt-4 rounded-xl bg-gray-50 p-3"><p className="text-sm font-medium text-gray-800">{result.exampleKo}</p>{result.exampleVi ? <p className="mt-1 text-sm text-gray-600">{result.exampleVi}</p> : null}</div> : null}
               <div className="mt-5 border-t border-gray-100 pt-4">
                 <h3 className="text-sm font-semibold text-gray-900">Lưu vào Flashcard</h3>
                 {deckLoading ? <p className="mt-2 text-sm text-gray-500">Đang tải bộ thẻ...</p> : null}

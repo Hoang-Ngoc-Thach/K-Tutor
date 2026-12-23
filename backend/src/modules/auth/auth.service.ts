@@ -53,12 +53,17 @@ export class AuthService {
 
   async login(dto: LoginDto): Promise<{ accessToken: string; user: AuthUser }> {
     const user = await this.validateUser(dto.email, dto.password);
+    return this.issueSession(user);
+  }
 
+  async issueSession(
+    user: User,
+  ): Promise<{ accessToken: string; user: AuthUser }> {
     if (user.locked) {
       throw new ForbiddenException('ACCOUNT_LOCKED');
     }
 
-    // Checked after the password, so it does not reveal which emails exist.
+    // Checked after credential verification, so it does not reveal which emails exist.
     if (user.role === UserRole.LEARNER && !user.emailVerifiedAt) {
       throw new ForbiddenException('EMAIL_NOT_VERIFIED');
     }

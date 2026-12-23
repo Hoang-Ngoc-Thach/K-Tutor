@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -11,6 +12,8 @@ import {
 import { ResponseMessage } from '../../decorator/customize';
 import { AuthService } from './auth.service';
 import { EmailVerificationService } from './email-verification.service';
+import { FaceAuthService } from './face-auth.service';
+import { FaceImageDto } from './dto/face-auth.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
@@ -23,6 +26,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly emailVerification: EmailVerificationService,
+    private readonly faceAuthService: FaceAuthService,
   ) {}
 
   @Post('register')
@@ -60,5 +64,34 @@ export class AuthController {
   async me(@Req() req: { user: AuthUser }) {
     await this.authService.touchLastLoginAt(req.user.id);
     return req.user;
+  }
+
+  @Get('face/status')
+  @UseGuards(JwtAuthGuard)
+  @ResponseMessage('Get face login status successfully')
+  getFaceStatus(@Req() req: { user: AuthUser }) {
+    return this.faceAuthService.getStatus(req.user.id);
+  }
+
+  @Post('face/enroll')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Face enrolled successfully')
+  enrollFace(@Req() req: { user: AuthUser }, @Body() dto: FaceImageDto) {
+    return this.faceAuthService.enroll(req.user.id, dto);
+  }
+
+  @Delete('face')
+  @UseGuards(JwtAuthGuard)
+  @ResponseMessage('Face login disabled successfully')
+  removeFace(@Req() req: { user: AuthUser }) {
+    return this.faceAuthService.remove(req.user.id);
+  }
+
+  @Post('face/login')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Face login successfully')
+  loginWithFace(@Body() dto: FaceImageDto) {
+    return this.faceAuthService.login(dto);
   }
 }

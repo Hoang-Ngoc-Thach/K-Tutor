@@ -35,11 +35,12 @@ function normalizeMessage(message) {
 
 export async function apiFetch(
   path,
+  //Nếu không truyền method thì mặc định là GET.
   { method = "GET", body, auth = true } = {},
 ) {
   const token = auth ? getToken() : null;
 
-  // FormData (file upload): the browser sets the multipart Content-Type itself.
+  // Kiểm tra dữ liệu gửi lên có phải đối tượng FormData hay không.
   const isFormData = body instanceof FormData;
 
   const headers = {};
