@@ -1,321 +1,185 @@
-# K-Tutor
+# K-Tutor: Full-Stack Korean Language Learning Platform Documentation
 
-K-Tutor is a Korean language learning platform designed to support learners through interactive learning features and AI-powered tools.
+**K-Tutor** is a full-stack Korean language learning platform (Web + Mobile) built with **React + Vite** for the web frontend, **Expo (React Native)** for the mobile app ([K-TutorMB](https://github.com/Hoang-Ngoc-Thach/K-TutorMB)), **NestJS + TypeORM + MySQL** for the backend, and dedicated **Python FastAPI AI Services** for Face Recognition and OCR.
 
-The project consists of a frontend application, a backend server, and a dedicated AI service.
+---
 
-## Project Overview
+## Features
 
-K-Tutor aims to provide a convenient environment for learning Korean by combining traditional learning features with AI technologies.
+### Learner (Web & Mobile)
+* **Account & Security:**
+  * Email/password registration and login with email verification link.
+  * **Auto-Scan 1:N Face Login** on mobile (`expo-camera` + OpenCV YuNet/SFace in `ai-service/face`) — works on any phone with a front camera without OS face-biometric hardware.
+  * **Device Biometric Quick Login** (`expo-local-authentication` + `expo-secure-store`) for Face ID / Fingerprint.
+* **Structured Korean Learning:**
+  * Browse levels and topics, study vocabulary flashcards, and read grammar lessons.
+  * Korean pronunciation via Web Speech API (Web) and `expo-speech` / audio playback (Mobile).
+* **Personal Flashcards & AI Tools:**
+  * Create and manage personal decks and flashcards (CRUD, search, flip/shuffle study mode).
+  * Highlight-to-translate and dictionary lookup powered by **Google Gemini API**.
+  * **Camera Object Scan (Mobile):** Tap the center QR-style scan button on the bottom bar to capture an object, identify its Korean vocabulary, and save it to a personal deck.
+* **Review Games & TOPIK Practice:**
+  * Interactive review mini-games (Word Rain, Typing Rain, Memory Match, Syllable Builder).
+  * TOPIK exam practice (listening audio, question images, per-question vs single-play exam mode, result analytics) and TOPIK Writing (53/54) with Won-Go-Ji grid / handwriting OCR & AI grading.
 
-The system is divided into three main components:
+### Admin Panel (Web)
+* **Content Management:** Manage levels, topics, vocabularies, grammar points, and bulk import via `.xlsx`.
+* **TOPIK Exam Management:** Create/edit TOPIK exams, upload listening audio and question images, and use the TOPIK PDF Scanner tool.
+* **User & Notification Management:** View learner statistics, lock/unlock accounts, and send push/in-app notifications.
 
-* Frontend: User interface and client-side application.
-* Backend: Business logic, authentication, data management, and API services.
-* AI Service: AI-powered features such as Optical Character Recognition (OCR) and Text-to-Speech (TTS).
-
-## System Architecture
-
-```text
-                         K-Tutor
-                            |
-              +-------------+-------------+
-              |             |             |
-              v             v             v
-         Frontend        Backend      AI Service
-                            |             |
-                            |       +-----+-----+
-                            |       |           |
-                            |       v           v
-                            |      OCR         TTS
-                            |
-                            v
-                        Database
-```
-
-The frontend communicates with the backend through APIs.
-
-The backend is responsible for application logic, authentication, data management, and communication with the AI service.
-
-The AI service handles AI-related processing independently from the main backend.
-
-## Project Structure
-
-```text
-K-Tutor/
-â”œâ”€â”€ frontend/
-â”‚   â”œâ”€â”€ public/
-â”‚   â””â”€â”€ src/
-â”œâ”€â”€ backend/
-â”‚   â”œâ”€â”€ src/
-â”‚   â””â”€â”€ test/
-â”œâ”€â”€ ai-service/
-â”‚   â”œâ”€â”€ ocr/
-â”‚   â”œâ”€â”€ tts/
-â”‚   â””â”€â”€ README.md
-â”‚
-â”œâ”€â”€ .gitignore
-â””â”€â”€ README.md
-```
-
-## Components
-
-### Frontend
-
-The frontend provides the user interface for K-Tutor.
-
-Responsibilities include:
-
-* User interface
-* Learning pages
-* User interactions
-* Communication with backend APIs
-* Displaying OCR results
-* Playing generated audio
-
-The frontend is located in:
-
-```text
-frontend/
-```
-
-### Backend
-
-The backend provides the main server-side functionality of K-Tutor.
-
-Responsibilities include:
-
-* Authentication and authorization
-* User management
-* Business logic
-* Data management
-* API endpoints
-* Communication with the AI service
-
-The backend is located in:
-
-```text
-backend/
-```
-
-### AI Service (v1 vs v2)
-
-- **v1 (Current)**: Pronunciation uses the browser Web Speech API (`ko-KR`), while upcoming AI features (highlight-to-translate, TOPIK PDF/image OCR, and Writing 53/54 grading) call the **Google Gemini API** from the NestJS backend.
-- **v2 (`ai-service/`, model training in progress)**: Dedicated Python service under `ai-service/ocr/` and `ai-service/tts/` for self-hosted custom-trained OCR and TTS models.
-
-More information is available in `ai-service/README.md` and [System Architecture](docs/architecture/system-architecture.md).
-
-## Main Features
-
-### Implemented
-
-* Level and topic browsing, vocabulary flashcards, and grammar reading.
-* Browser Web Speech API pronunciation for Korean learning content.
-* Vocabulary learning and review using backend API data.
-* Personal Flashcards: learner-owned decks and cards CRUD, search, pronunciation, and flip/shuffle study mode.
-* TOPIK exam management for admins (audio upload, question images, categories, listening time ranges) and published exam practice for learners (per-question practice vs single-play exam mode, Study4-style result analytics).
-* Admin user management, content management (with `.xlsx` import), and statistics dashboards.
-* User registration, login, and role-based admin access.
-
-### In Progress / Planned
-
-* Highlight text to translate, lookup dictionary, and save directly to Personal Flashcards (via backend Gemini API).
-* Admin TOPIK PDF scanner tool (region-selection OCR and answer/transcript extraction via Gemini API).
-* TOPIK Writing questions (53/54) with grid input or handwriting upload and AI grading.
-* Custom-trained OCR & TTS models in `ai-service/` (v2).
+---
 
 ## Technology Stack
 
-### Frontend
-
+### Web Frontend (`frontend/`)
 * React 19
 * Vite 8
-* JavaScript (JSX)
 * Tailwind CSS v4
+* React Router DOM 7
+* Lucide React
+* PDF.js (`pdfjs-dist`)
 
-### Backend
+### Mobile Frontend (`K-TutorMB`)
+* Expo SDK 58 & React Native 0.88
+* Expo Router
+* Expo Camera (`expo-camera`) & Expo Image Picker (`expo-image-picker`)
+* Expo Local Authentication (`expo-local-authentication`) & Expo Secure Store (`expo-secure-store`)
+* Expo Notifications, Expo Audio, Expo Speech, Expo Symbols
 
-* NestJS
-* TypeScript
-* REST API
+### Backend (`backend/`)
+* Node.js & NestJS 10 (TypeScript)
+* TypeORM & MySQL (`mysql2`)
+* Passport & JWT (`@nestjs/jwt`, `passport-jwt`)
+* Bcrypt
+* Nodemailer
+* ExcelJS
+* Google Gemini API
 
-### AI Service
+### AI Services (`ai-service/`)
+* Python 3.10–3.12, FastAPI & Uvicorn
+* **Face Recognition (`ai-service/face/`):** OpenCV YuNet (`FaceDetectorYN`) + SFace (`FaceRecognizerSF`), NumPy
+* **OCR (`ai-service/ocr/`):** PaddleOCR, PaddlePaddle, OpenCV
 
-* Python
-* OCR
-* Text-to-Speech
-* Machine Learning models
+---
 
-### Database
+## Testing Instructions
 
-* MySQL with TypeORM
+### Web Application
+1. Ensure MySQL, Backend (`3000`), and Web Frontend (`5173`) are running.
+2. Open `http://localhost:5173` in your browser.
+3. Run Playwright E2E tests from the `K-Tutor` root:
+   ```bash
+   npm run test:e2e
+   ```
 
-## Development Setup
+### Mobile Application (Android & iOS)
+* **For Android Users:**
+  * Download **Expo Go** on your Android smartphone from Google Play.
+  * Connect your phone to the same Wi-Fi network as your computer.
+  * Scan the QR code printed by `npx expo start` in `K-TutorMB` using **Expo Go**.
+* **For iOS Users:**
+  * Download **Expo Go** on your iPhone from the App Store.
+  * Connect your phone to the same Wi-Fi network as your computer.
+  * Scan the QR code printed by `npx expo start` in `K-TutorMB` using the **Camera** app.
 
-### Prerequisites
+---
 
-* **Node.js** `>= 20` and **npm**
-* **MySQL** `8.0+` (running locally or via Docker)
-* **Python** `3.10–3.12` (required for AI Face Recognition & OCR services)
+## Backend & AI Service Setup
 
-### 1. Clone & Create Database
+### Database Setup (MySQL)
+1. Start your local MySQL 8.0+ server.
+2. Create the database:
+   ```sql
+   CREATE DATABASE k_tutor CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+3. In development (`NODE_ENV=development`), TypeORM automatically synchronizes all tables (`users`, `faceEmbedding`, learning tables, TOPIK, etc.) on first startup.
 
-```bash
-git clone https://github.com/Hoang-Ngoc-Thach/K-Tutor.git
-cd K-Tutor
-```
+### Environment Variables
 
-Create the MySQL database before starting the backend:
+#### 1. `backend/.env` (copy from `backend/.env.example`)
+Ensure the following environment variables are set:
+* `NODE_ENV` (e.g. `development`)
+* `PORT` (default `3000`)
+* `DATABASE_HOST` (e.g. `localhost`)
+* `DATABASE_PORT` (default `3306`)
+* `DATABASE_USER` (e.g. `root`)
+* `DATABASE_PASSWORD`
+* `DATABASE_NAME` (e.g. `k_tutor`)
+* `JWT_SECRET`
+* `JWT_EXPIRES_IN` (e.g. `1d`)
+* `FRONTEND_URL` (default `http://localhost:5173`)
+* `GEMINI_API_KEY` (required for AI translate, object scan, and writing grading)
+* `GEMINI_MODEL` (default `gemini-3.5-flash-lite`)
+* `AI_SERVICE_URL` (default `http://localhost:8001`)
+* `FACE_SERVICE_URL` (default `http://localhost:8002`)
+* `FACE_MATCH_THRESHOLD` (default `0.45`)
+* `PUBLIC_BASE_URL` (optional public base URL for uploaded files)
+* `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `EMAIL_VERIFICATION_TTL_HOURS` (optional; if `MAIL_HOST` is empty in dev, email verification links are printed in the backend terminal)
 
-```sql
-CREATE DATABASE k_tutor CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
+#### 2. `frontend/.env` (copy from `frontend/.env.example`)
+* `VITE_BACKEND_URL=http://localhost:3000/api/v1`
 
-*(In development, `NODE_ENV=development` enables TypeORM `synchronize: true`, so tables are created automatically on first startup.)*
+#### 3. `ai-service/.env` (copy from `ai-service/.env.example`)
+* `MODEL_DIR=` (optional custom OCR model directory)
+* `PADDLEOCR_DIR=` (optional custom PaddleOCR directory)
+* `OCR_PORT=8001`
 
-### 2. Backend (`backend/`, port `3000`)
+> **Note:**
+> * When testing with a physical phone via Expo Go, configure `EXPO_PUBLIC_API_URL` in `K-TutorMB/.env` using your computer's **IPv4 address** instead of `localhost` (find it with `ipconfig` on Windows or `ifconfig` on macOS/Linux), e.g. `http://192.168.1.10:3000/api/v1`.
 
+### Starting the Backend
 ```bash
 cd backend
 npm install
 cp .env.example .env   # PowerShell: Copy-Item .env.example .env
-```
-
-Edit `backend/.env` based on `backend/.env.example`:
-
-| Variable | Example / Default | Description |
-| --- | --- | --- |
-| `NODE_ENV` | `development` | `development` auto-syncs TypeORM schema |
-| `PORT` | `3000` | Backend HTTP port |
-| `DATABASE_HOST` | `localhost` | MySQL host |
-| `DATABASE_PORT` | `3306` | MySQL port |
-| `DATABASE_USER` | `root` | MySQL username |
-| `DATABASE_PASSWORD` | `` | MySQL password |
-| `DATABASE_NAME` | `k_tutor` | MySQL database name |
-| `JWT_SECRET` | `replace-with-a-random-local-secret` | Secret key for JWT signing |
-| `JWT_EXPIRES_IN` | `1d` | Access token TTL |
-| `FRONTEND_URL` | `http://localhost:5173` | Allowed CORS origin for the web app |
-| `GEMINI_API_KEY` | `` | Google Gemini API key (required for AI translate/vision/writing features) |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model name |
-| `AI_SERVICE_URL` | `http://localhost:8001` | Python OCR service URL |
-| `FACE_SERVICE_URL` | `http://localhost:8002` | Python Face Recognition service URL |
-| `FACE_MATCH_THRESHOLD` | `0.45` | Cosine similarity threshold for 1:N face login |
-| `PUBLIC_BASE_URL` | `` | Optional public origin for uploaded files |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `EMAIL_VERIFICATION_TTL_HOURS` | `""` / `587` / `false` | Optional SMTP settings; if `MAIL_HOST` is blank in dev, verification links are logged in the backend terminal |
-
-Start the backend:
-
-```bash
 npm run start:dev
 ```
+The backend server runs at `http://localhost:3000/api/v1`.
 
-API base URL: `http://localhost:3000/api/v1`.
-
-### 3. AI Services (`ai-service/`)
-
-```bash
-cd ai-service
-cp .env.example .env   # PowerShell: Copy-Item .env.example .env
-```
-
-Variables in `ai-service/.env.example`:
-* `MODEL_DIR`, `PADDLEOCR_DIR`: optional custom model paths for OCR.
-* `OCR_PORT=8001`: port for the OCR FastAPI server.
-
-**Face Recognition Service (port `8002`, used for Mobile Face Login):**
-
+### Starting the AI Services
+**Face Recognition Service (port `8002`, required for Mobile Face Login):**
 ```bash
 pip install -r ai-service/face/requirements.txt
 python ai-service/face/main.py
 ```
+*(Automatically downloads YuNet & SFace ONNX models on first run.)*
 
-*(On first startup, `ai-service/face/main.py` automatically downloads OpenCV YuNet & SFace ONNX models into `ai-service/face/models/`.)*
-
-**OCR Service (port `8001`, optional for Won-Go-Ji handwriting OCR):**
-
+**OCR Service (port `8001`, optional for Won-Go-Ji OCR):**
 ```bash
 pip install -r ai-service/ocr/requirements.txt
 python ai-service/ocr/main.py
 ```
 
-### 4. Web Frontend (`frontend/`, port `5173`)
-
+### Starting the Web Frontend
 ```bash
 cd frontend
 npm install
 cp .env.example .env   # PowerShell: Copy-Item .env.example .env
-```
-
-`frontend/.env.example` contains:
-
-```env
-VITE_BACKEND_URL=http://localhost:3000/api/v1
-```
-
-Start the Vite dev server:
-
-```bash
 npm run dev
 ```
+The web frontend runs at `http://localhost:5173`.
 
-Open `http://localhost:5173` in your browser.
+---
 
-## Environment Variables
+## API & Project Documentation
+* **API Contract:** [docs/architecture/api-contract.md](docs/architecture/api-contract.md)
+* **System Architecture & ERD:** [docs/architecture/system-architecture.md](docs/architecture/system-architecture.md)
+* **Full Docs Index:** [docs/README.md](docs/README.md)
+* **UI Design Spec:** [docs/design/ui-spec.md](docs/design/ui-spec.md)
+* **AI Service Docs:** [ai-service/README.md](ai-service/README.md)
 
-Each component may require environment variables for configuration.
+---
 
-Sensitive information should not be committed to the repository.
+## User Manual
 
-Example:
+### Backend & Database
+1. Start MySQL and create the `k_tutor` database.
+2. Fill in `backend/.env` (database credentials, `JWT_SECRET`, and optional `GEMINI_API_KEY` / `MAIL_*`).
+3. Run `npm run start:dev` inside `backend/`.
+4. Run `python ai-service/face/main.py` if using mobile Face Login.
 
-```text
-frontend/.env
-backend/.env
-ai-service/.env
-```
-
-Use `.env.example` files to document required environment variables without exposing sensitive information.
-
-## Development
-
-The project follows a modular architecture where each component can be developed independently.
-
-```text
-Frontend
-    |
-    v
-Backend
-    |
-    +----> Database
-    |
-    +----> AI Service
-              |
-              +----> OCR
-              |
-              +----> TTS
-```
-
-## Documentation & E2E Testing
-
-- Full project docs index: [docs/README.md](docs/README.md)
-- System architecture & ERD: [docs/architecture/system-architecture.md](docs/architecture/system-architecture.md)
-- API Contract: [docs/architecture/api-contract.md](docs/architecture/api-contract.md)
-- User Guide (Learner & Admin): [docs/user-guide.md](docs/user-guide.md)
-- UI Design Spec: [docs/design/ui-spec.md](docs/design/ui-spec.md)
-- Prompt Engineering Logs: [docs/AI_PROMPT_ENGINEERING_LOGS.md](docs/AI_PROMPT_ENGINEERING_LOGS.md)
-
-Run Playwright E2E tests from the repo root (generates an HTML report in `playwright-report/`):
-
-```powershell
-npm run test:e2e
-```
-
-## Project Status
-
-K-Tutor is currently under development.
-
-Features, technologies, APIs, and system architecture may be updated as development progresses.
-
-## License
-
-This project is developed for educational purposes.
+### Web & Mobile Frontend
+1. Start `frontend/` with `npm run dev` and open `http://localhost:5173`.
+2. Register a new account; if SMTP is not configured, copy the verification link from the `backend` terminal log to verify the email.
+3. For Mobile (`K-TutorMB`), follow the [K-TutorMB README](https://github.com/Hoang-Ngoc-Thach/K-TutorMB) to set `EXPO_PUBLIC_API_URL` and start Expo Go.
+4. Once logged in on mobile, go to **Tài khoản → Đăng ký khuôn mặt (Camera)** to enroll your face for auto-scan login.
