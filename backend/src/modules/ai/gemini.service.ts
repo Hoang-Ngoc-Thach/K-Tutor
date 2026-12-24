@@ -1,6 +1,6 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 
-const GEMINI_MAX_ATTEMPTS = 3;
+const GEMINI_MAX_ATTEMPTS = 2;
 const GEMINI_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const GEMINI_RETRY_DELAYS_MS = [400, 1200];
 
@@ -36,6 +36,7 @@ export class GeminiService {
             `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
             {
               method: 'POST',
+              signal: AbortSignal.timeout(25000),
               headers: {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': apiKey,
@@ -73,7 +74,8 @@ export class GeminiService {
       }
       const output = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (typeof output !== 'string') throw new Error('Gemini response was empty');
-      const parsed = JSON.parse(output);
+      const jsonOutput = output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      const parsed = JSON.parse(jsonOutput);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('Gemini response was not a JSON object');
       }
